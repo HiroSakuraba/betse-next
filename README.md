@@ -15,3 +15,11 @@
 pip install -e ".[dev]"
 pytest -v
 ```
+
+
+## Adaptive Stepping, Streaming Zarr, QMC Surrogates & Live WebSocket Bridge
+
+- **Adaptive Time-Stepping (`betse_next/adaptive.py`)**: JAX Richardson step-doubling IMEX (`run_adaptive_simulation`) with automatic error-controlled `dt` expansion/contraction, plus implicit stiff SciPy BDF (`run_scipy_bdf_simulation`).
+- **Out-of-Core Streaming Zarr v3 (`betse_next/storage.py`)**: `StreamingZarrWriter` and `run_streaming_simulation` flush fixed-size frame blocks directly to resizable Zarr v3 arrays with bounded RAM.
+- **Sobol / LHS QMC Sweeps & Neural Surrogate (`betse_next/surrogate.py`)**: `generate_qmc_samples`, `jax.vmap`-parallel `run_qmc_sweep`, and JAX-differentiable `BioelectricMLPSurrogate`.
+- **Zero-Dependency Live WebSocket Bridge (`betse_next/bridge.py`, `viewers/betse_next_live_bridge.html`)**: RFC 6455 `asyncio` server (`LiveSimulationBridge`) streaming real-time JAX `SimState` frames to the browser and accepting live `pause`, `resume`, `reset`, and `perturb` commands.

@@ -673,3 +673,210 @@ def test_heterogeneous_cortical_neuroglial_and_tumor_epithelium():
     t_stats = summarize_by_cell_type(het_tumor, res_t.vmem[-1], res_t.final_state.c_env)
     # Cancer core stays strongly depolarized relative to surrounding healthy epithelium
     assert t_stats["cancer_depolarized"]["mean_vmem_mV"] > t_stats["mammalian_epithelium"]["mean_vmem_mV"] + 25.0
+
+
+def test_adaptive_imex_and_scipy_bdf_stepping():
+    """Verify JAX Richardson-IMEX adaptive step-doubling and SciPy stiff BDF solver."""
+    from betse_next import (
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+        run_adaptive_simulation,
+        run_scipy_bdf_simulation,
+    )
+
+    cfg = SimulationConfig(
+        tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=11),
+        solver=SolverConfig(dt=5e-3, total_time=0.25),
+    )
+    mesh = build_voronoi_tissue(cfg.tissue)
+
+    res = run_adaptive_simulation(
+        cfg,
+        mesh,
+        t_end=0.25,
+        dt_init=2e-3,
+        dt_min=5e-4,
+        dt_max=2.5e-2,
+        atol_v=2e-4,
+        rtol_v=2e-2,
+    )
+    assert res.n_accepted >= 5
+    assert abs(res.times[-1] - 0.25) < 1e-9
+    assert np.all(np.isfinite(res.vmem))
+    assert float(np.max(res.dt_history)) > 2e-3  # step size expanded smoothly
+
+    t_bdf, vm_bdf = run_scipy_bdf_simulation(cfg, mesh, t_end=0.25, rtol=1e-3, atol=1e-5)
+    assert abs(t_bdf[-1] - 0.25) < 1e-9
+    assert np.all(np.isfinite(vm_bdf))
+    mean_imex = float(np.mean(res.vmem[-1]) * 1e3)
+    mean_bdf = float(np.mean(vm_bdf[-1]))
+    assert abs(mean_imex - mean_bdf) < 3.0, f"IMEX={mean_imex:.2f} mV vs BDF={mean_bdf:.2f} mV"
+
+
+def test_streaming_zarr_v3_writer(tmp_path):
+    """Verify out-of-core StreamingZarrWriter matches one-shot run_simulation."""
+    from betse_next import (
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+        load_trajectory_zarr,
+        run_simulation,
+        run_streaming_simulation,
+    )
+
+    cfg = SimulationConfig(
+        tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=12),
+        solver=SolverConfig(dt=5e-3, total_time=0.25, sample_every=5),
+    )
+    mesh = build_voronoi_tissue(cfg.tissue)
+
+    ref = run_simulation(cfg, mesh)
+    store_path = tmp_path / "streamed.zarr"
+    out_path, final_st = run_streaming_simulation(cfg, mesh, store_path, block_frames=4)
+    assert out_path.exists()
+
+    loaded = load_trajectory_zarr(out_path)
+    # 1 initial frame + 10 sampled frames = 11 frames total
+    assert loaded["vmem"].shape == (11, mesh.n_cells)
+    assert np.all(np.isfinite(loaded["vmem"]))
+    np.testing.assert_allclose(loaded["vmem"][-1], ref.vmem[-1], atol=1e-6)
+    np.testing.assert_allclose(np.asarray(final_st.vm), ref.vmem[-1], atol=1e-6)
+
+
+def test_qmc_sobol_lhs_and_mlp_surrogate():
+    """Verify Sobol/LHS QMC sweeps via jax.vmap and JAX BioelectricMLPSurrogate training."""
+    from betse_next import (
+        BioelectricMLPSurrogate,
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+        generate_qmc_samples,
+        run_qmc_sweep,
+    )
+
+    bounds = {
+        "dm_na_scale": (0.5, 3.0),
+        "dm_k_scale": (0.6, 1.8),
+        "pump_scale": (0.7, 1.5),
+    }
+    names_lhs, X_lhs = generate_qmc_samples(bounds, n_samples=8, method="lhs", seed=7)
+    assert X_lhs.shape == (8, 3)
+    assert names_lhs == ("dm_na_scale", "dm_k_scale", "pump_scale")
+
+    cfg = SimulationConfig(
+        tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=13),
+        solver=SolverConfig(dt=5e-3, total_time=0.3),
+    )
+    mesh = build_voronoi_tissue(cfg.tissue)
+
+    ds_train = run_qmc_sweep(cfg, mesh, bounds=bounds, n_samples=16, method="sobol", n_steps=40, seed=1)
+    ds_test = run_qmc_sweep(cfg, mesh, bounds=bounds, n_samples=6, method="lhs", n_steps=40, seed=99)
+
+    surrogate = BioelectricMLPSurrogate(hidden_dim=24, seed=0)
+    losses = surrogate.fit(ds_train, n_epochs=250, lr=2e-2)
+    assert losses[-1] < losses[0] * 0.2
+
+    pred = surrogate.predict(ds_test.X_params)
+    assert pred.shape == ds_test.Y_vmem_mV.shape
+    mae_mV = float(np.mean(np.abs(pred - ds_test.Y_vmem_mV)))
+    assert mae_mV < 2.5, f"Surrogate held-out MAE too high: {mae_mV:.2f} mV"
+
+
+def test_live_websocket_bridge_roundtrip():
+    """Verify RFC 6455 handshake, geometry/frame streaming, and pause/perturb commands."""
+    import asyncio
+    import base64
+    import json
+    import os
+    import struct
+    from betse_next import (
+        LiveSimulationBridge,
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+    )
+
+    async def _run_roundtrip():
+        cfg = SimulationConfig(
+            tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=14),
+            solver=SolverConfig(dt=5e-3, total_time=0.2),
+        )
+        mesh = build_voronoi_tissue(cfg.tissue)
+        bridge = LiveSimulationBridge(cfg, mesh, steps_per_frame=2)
+        server = await bridge.serve(host="127.0.0.1", port=0)
+        port = server.sockets[0].getsockname()[1]
+
+        async def _recv_server_frame(reader: asyncio.StreamReader) -> dict:
+            hdr = await reader.readexactly(2)
+            length = hdr[1] & 0x7F
+            if length == 126:
+                length = struct.unpack("!H", await reader.readexactly(2))[0]
+            elif length == 127:
+                length = struct.unpack("!Q", await reader.readexactly(8))[0]
+            payload = await reader.readexactly(length)
+            return json.loads(payload.decode("utf-8"))
+
+        def _send_masked_client_frame(writer: asyncio.StreamWriter, obj: dict) -> None:
+            raw = json.dumps(obj).encode("utf-8")
+            mask = os.urandom(4)
+            n = len(raw)
+            if n < 126:
+                hdr = struct.pack("!BB", 0x81, 0x80 | n)
+            else:
+                hdr = struct.pack("!BBH", 0x81, 0x80 | 126, n)
+            masked = bytes(b ^ mask[i & 3] for i, b in enumerate(raw))
+            writer.write(hdr + mask + masked)
+
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            req = (
+                f"GET / HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{port}\r\n"
+                f"Upgrade: websocket\r\n"
+                f"Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                f"Sec-WebSocket-Version: 13\r\n\r\n"
+            )
+            writer.write(req.encode("ascii"))
+            await writer.drain()
+
+            resp = await reader.readuntil(b"\r\n\r\n")
+            assert b"101 Switching Protocols" in resp
+
+            geom = await _recv_server_frame(reader)
+            assert geom["type"] == "geometry"
+            assert geom["n_cells"] == mesh.n_cells
+
+            frame1 = await _recv_server_frame(reader)
+            assert frame1["type"] == "frame"
+            assert len(frame1["vmem_mV"]) == mesh.n_cells
+            assert frame1["t"] > 0.0
+
+            # Send interactive pause + perturb commands
+            _send_masked_client_frame(writer, {"cmd": "perturb", "cell_idx": 0, "i_ext": 0.12})
+            _send_masked_client_frame(writer, {"cmd": "pause"})
+            await writer.drain()
+
+            # Read a couple of frames until paused state reflects
+            paused_seen = False
+            for _ in range(6):
+                f = await _recv_server_frame(reader)
+                if f.get("paused"):
+                    paused_seen = True
+                    break
+            assert paused_seen
+            assert abs(float(bridge.controls.v_clamp_i[0]) - 0.12) < 1e-9
+
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    asyncio.run(_run_roundtrip())

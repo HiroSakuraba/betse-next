@@ -1,5 +1,10 @@
 """betse_next: Differentiable JAX-accelerated DEC bioelectric tissue simulator."""
 
+from betse_next.adaptive import (
+    AdaptiveSimulationResult,
+    run_adaptive_simulation,
+    run_scipy_bdf_simulation,
+)
 from betse_next.atlas_importer import (
     ALL_BIOELECTRIC_GENES,
     BIOELECTRIC_GENE_GROUPS,
@@ -9,6 +14,7 @@ from betse_next.atlas_importer import (
     import_trimmed_means_csv,
     load_mini_atlas_presets,
 )
+from betse_next.bridge import LiveSimulationBridge
 from betse_next.channels import ChannelState, init_channel_state, step_channels
 from betse_next.config import (
     ChannelConfig,
@@ -88,12 +94,25 @@ from betse_next.solver import (
     run_parameter_sweep,
     run_simulation,
 )
-from betse_next.storage import load_trajectory_zarr, save_trajectory_zarr
+from betse_next.storage import (
+    StreamingZarrWriter,
+    load_trajectory_zarr,
+    run_streaming_simulation,
+    save_trajectory_zarr,
+)
+from betse_next.surrogate import (
+    BioelectricMLPSurrogate,
+    SurrogateDataset,
+    generate_qmc_samples,
+    run_qmc_sweep,
+)
 
 __all__ = [
     "ALL_BIOELECTRIC_GENES",
+    "AdaptiveSimulationResult",
     "AnimalPresetMetadata",
     "BIOELECTRIC_GENE_GROUPS",
+    "BioelectricMLPSurrogate",
     "BioelectricMPC",
     "BioelectricTissueEnv",
     "ChannelConfig",
@@ -107,6 +126,7 @@ __all__ = [
     "HillRegulation",
     "InverseDesignResult",
     "IonConfig",
+    "LiveSimulationBridge",
     "MorphogenesisConfig",
     "MorphogenesisTrajectory",
     "PIBioelectricController",
@@ -119,18 +139,20 @@ __all__ = [
     "SimulationResult",
     "SolverConfig",
     "SpeciesSpec",
+    "StreamingZarrWriter",
+    "SurrogateDataset",
     "TissueConfig",
     "TissueMesh",
     "TissueMesh3D",
     "VoltageRegulation",
     "ablate_cells",
     "build_3d_tissue",
-    "build_curved_sheet",
-    "build_organoid_sphere",
-    "build_voronoi_from_points",
     "build_cortical_neuroglial_tissue",
+    "build_curved_sheet",
     "build_heterogeneous_tissue",
+    "build_organoid_sphere",
     "build_tumor_in_epithelium",
+    "build_voronoi_from_points",
     "build_voronoi_tissue",
     "compile_grn",
     "compute_cell_strain",
@@ -138,15 +160,16 @@ __all__ = [
     "electroflux_ghk",
     "expression_dict_to_preset",
     "filter_trimmed_means_csv",
-    "get_mini_atlas_preset",
-    "import_trimmed_means_csv",
-    "load_mini_atlas_presets",
+    "generate_qmc_samples",
     "get_animal_preset",
+    "get_mini_atlas_preset",
     "grn_feedback_dm_scale",
     "harris_gj_step",
+    "import_trimmed_means_csv",
     "init_channel_state",
     "initialize_state",
     "list_animal_presets",
+    "load_mini_atlas_presets",
     "load_preset_json",
     "load_sbml_network",
     "load_trajectory_zarr",
@@ -157,11 +180,15 @@ __all__ = [
     "relax_tissue_mechanics",
     "remap_state_after_remesh",
     "repressilator_bioelectric_grn",
+    "run_adaptive_simulation",
     "run_control_benchmark",
     "run_coupled_grn_simulation",
     "run_morphogenesis",
     "run_parameter_sweep",
+    "run_qmc_sweep",
+    "run_scipy_bdf_simulation",
     "run_simulation",
+    "run_streaming_simulation",
     "save_preset_json",
     "save_trajectory_zarr",
     "solve_ecm_potential",
