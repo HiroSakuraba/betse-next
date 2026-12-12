@@ -16,6 +16,42 @@ pip install -e ".[dev]"
 pytest -v
 ```
 
+## CPU and GPU benchmarks
+
+Benchmark the same seeded epithelial solve with synchronized JAX timings:
+
+```bash
+betse-next benchmark --device cpu --sizes 100 1000 10000 50000 --out cpu.json
+```
+
+On a Linux environment with a compatible NVIDIA driver, install the CUDA 12
+extra and compare both devices:
+
+```bash
+python -m pip install -e '.[cuda12]'
+betse-next benchmark --device both --sizes 100 1000 10000 50000 --out cpu-gpu.json
+```
+
+The GPU request fails explicitly if JAX cannot initialize a GPU. JAX lists
+NVIDIA GPU support under WSL2 as experimental. Check the target driver and GPU
+against the upstream [JAX installation matrix](https://docs.jax.dev/en/latest/installation.html).
+
+The report separates host setup, device upload, JIT compilation, first and
+warmed execution, and result download. Throughput is calculated from warmed
+execution with each timing synchronized to the solver output. The mixed mode
+uses FP32 in the ECM Poisson solve while keeping ion concentrations, membrane
+voltage and the rest of the integration in FP64. When both modes are measured,
+the report includes endpoint voltage and potassium differences against FP64.
+Use mixed precision in a normal ECM-enabled run with:
+
+```bash
+betse-next run --preset mammalian_epithelium --precision mixed
+```
+
+The [CPU reference run](docs/benchmarks/cpu-reference.json) covers 100 to 50,000
+cells at 20 steps and three warmed repeats per mode. GPU timing and longer
+validation runs require a GPU-equipped environment and the intended parameters.
+
 ## Wound Repair Lab
 
 Start the local workbench and open the printed address in your browser.
