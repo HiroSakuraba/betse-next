@@ -34,23 +34,28 @@
   .analysis h2 { margin: 0; font-size: 1.04rem; }
   #chart { width: 100%; height: 180px; display: block; }
   #chart-key { font-size: .86rem; }
+  #results { min-width: 0; }
+  .difference-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .difference-tools input { width: 5em; font: inherit; }
   .notes { margin-top: 14px; font-size: .87rem; }
   @media (max-width: 640px) { .panels { grid-template-columns: 1fr; } .detail { min-height: 0; } }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>Wound Repair Lab</h1><p class="quiet">BETSE Next · Recorded solver replay</p></header>
+  <header><h1>Wound Repair Lab</h1><p class="quiet" id="mode-label">BETSE Next · Recorded solver replay</p></header>
+  <!-- WORKBENCH -->
+  <section id="results" hidden aria-label="Experiment results">
   <p>Compare the same cut under two conditions. Select a cell to track it in both runs.</p>
-  <section class="transport" aria-label="Replay controls">
-    <button id="play" type="button">Play</button>
-    <button id="cut" type="button">Jump to cut</button>
-    <input id="timeline" aria-label="Replay time" type="range" min="0" value="1" step="1">
-    <output id="time" for="timeline"></output>
-    <label for="field">Show</label>
-    <select id="field"></select>
-  </section>
-  <div class="legend"><strong id="legend-label"></strong><span id="low"></span><span id="ramp" aria-hidden="true"></span><span id="high"></span><span>Dashed circle = original cut</span></div>
+  <div class="difference-tools">
+    <label><input id="difference" type="checkbox"> Show right − left</label>
+    <label for="delta-limit">Difference threshold</label>
+    <input id="delta-limit" type="number" min="0.00001" step="any" value="1">
+    <span id="delta-unit">mV</span>
+    <button id="find-delta" type="button">Find first difference</button>
+    <output id="delta-result" aria-live="polite"></output>
+  </div>
+  <div class="legend"><strong id="legend-label"></strong><span id="low"></span><span id="ramp" aria-hidden="true"></span><span id="high"></span><span>Dashed line = original cut</span></div>
   <section class="panels" aria-label="Side-by-side wound comparison">
     <article>
       <div class="controls"><select id="left" aria-label="Left condition"></select><p class="detail" id="left-detail"></p></div>
@@ -63,6 +68,14 @@
       <p class="reading" id="right-reading"></p>
     </article>
   </section>
+  <section class="transport" aria-label="Replay controls">
+    <button id="play" type="button">Play</button>
+    <button id="cut" type="button">Jump to cut</button>
+    <input id="timeline" aria-label="Replay time" type="range" min="0" value="1" step="1">
+    <output id="time" for="timeline"></output>
+    <label for="field">Show</label>
+    <select id="field"></select>
+  </section>
   <section class="analysis" aria-label="Time series">
     <h2 id="chart-title">Estimated open wound area</h2>
     <svg id="chart" viewBox="0 0 800 165" role="img" aria-labelledby="chart-title"></svg>
@@ -71,25 +84,91 @@
     <select id="cell"><option value="">No cell selected</option></select>
   </section>
   <p class="notes quiet" id="notes"></p>
+  </section>
 </main>
 <script id="replay" type="application/json"><!-- REPLAY_DATA --></script>
 <script>
 "use strict";
 const get = id => document.getElementById(id);
-const data = JSON.parse(get("replay").textContent);
+let data = null;
 const sides = ["left", "right"];
 const traceColors = ["#007773", "#a3482b"];
-const maxFrame = data.runs[0].frames.length - 1;
+const defaultThresholds = {voltage: 1, potassium: 0.05, strain: 1};
+let maxFrame = 0;
 let selectedCell = null;
 let timer = null;
-get("timeline").max = maxFrame;
-for (const [key, field] of Object.entries(data.fields)) get("field").add(new Option(field.label, key));
-for (const side of sides) {
-  for (const [i, run] of data.runs.entries()) get(side).add(new Option(run.label, i));
+let comparison = [];
+let deltaField = null;
+const format = value => Number(value).toLocaleString("en", {maximumFractionDigits: 3});
+const pickedRuns = () => sides.map(side => data.runs[Number(get(side).value)]);
+
+function loadReplay(replay) {
+  stop();
+  data = replay;
+  selectedCell = null;
+  maxFrame = data.runs[0].frames.length - 1;
+  get("results").hidden = false;
+  get("timeline").max = maxFrame;
+  get("timeline").value = data.cut_frame ?? 1;
+  get("field").replaceChildren(...Object.entries(data.fields).map(([key, field]) => new Option(field.label, key)));
+  for (const side of sides) {
+    get(side).replaceChildren(...data.runs.map((run, i) => new Option(run.label, i)));
+  }
+  get("right").value = "1";
+  get("cell").replaceChildren(new Option("No cell selected", ""),
+    ...data.runs[0].frames[0].ids.map(id => new Option("Cell " + id, id)));
+  get("difference").checked = false;
+  get("delta-limit").value = defaultThresholds.voltage;
+  get("notes").textContent = "Seed " + data.seed + " · " + data.cut_cells
+    + " cells removed. Open area is estimated inside the original cut from cell centers and nominal cell radius.";
+  updateComparison();
 }
-get("right").value = "1";
-for (const id of data.runs[0].frames[0].ids) get("cell").add(new Option("Cell " + id, id));
-const format = value => Number(value).toLocaleString("en", {maximumFractionDigits: 2});
+
+function updateComparison() {
+  const [left, right] = pickedRuns();
+  const key = get("field").value;
+  let max = 0;
+  comparison = right.frames.map((frame, index) => {
+    const other = left.frames[index];
+    const paired = new Map(other.ids.map((id, i) => [id, other.fields[key][i]]));
+    return frame.ids.map((id, i) => {
+      if (!paired.has(id)) return null;
+      const delta = frame.fields[key][i] - paired.get(id);
+      max = Math.max(max, Math.abs(delta));
+      return delta;
+    });
+  });
+  const span = Math.max(max, defaultThresholds[key]);
+  deltaField = {...data.fields[key], min: -span, max: span};
+  get("delta-unit").textContent = deltaField.unit;
+  get("delta-result").textContent = "";
+  render();
+}
+
+function findDifference() {
+  const limit = get("delta-limit").valueAsNumber;
+  if (!(limit > 0)) {
+    get("delta-result").textContent = "Enter a positive threshold.";
+    return;
+  }
+  const right = pickedRuns()[1];
+  for (const [i, values] of comparison.entries()) {
+    const hit = values.reduce((best, delta, j) =>
+      delta !== null && Math.abs(delta) >= limit
+        && (best < 0 || Math.abs(delta) > Math.abs(values[best])) ? j : best, -1);
+    if (hit < 0) continue;
+    stop();
+    selectedCell = right.frames[i].ids[hit];
+    get("timeline").value = i;
+    get("difference").checked = true;
+    render();
+    get("delta-result").textContent = "First recorded difference at "
+      + format(right.frames[i].time * 1000) + " ms · Cell " + selectedCell
+      + " · " + format(values[hit]) + " " + deltaField.unit + " (right − left)";
+    return;
+  }
+  get("delta-result").textContent = "No shared cell crossed this threshold in the recorded frames.";
+}
 
 function color(value, field) {
   const u = (value - field.min) / Math.max(field.max - field.min, 1e-12);
@@ -99,7 +178,7 @@ function color(value, field) {
   return "rgb(" + stops[i].map((c,k) => Math.round(c + w * (stops[i+1][k] - c))).join(",") + ")";
 }
 
-function plotTissue(side, frame, fieldKey) {
+function plotTissue(side, frame, fieldKey, differences = null) {
   const canvas = get(side + "-canvas");
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -117,20 +196,36 @@ function plotTissue(side, frame, fieldKey) {
     ctx.beginPath();
     vertices.forEach(([a,b], j) => j ? ctx.lineTo(x(a),y(b)) : ctx.moveTo(x(a),y(b)));
     ctx.closePath();
-    ctx.fillStyle = color(frame.fields[fieldKey][i], field);
+    const value = differences ? differences[i] : frame.fields[fieldKey][i];
+    ctx.fillStyle = value === null ? "#788284" : color(value, differences ? deltaField : field);
     ctx.fill();
     const selected = frame.ids[i] === selectedCell;
     ctx.lineWidth = selected ? 2.5 : .75;
     ctx.strokeStyle = selected ? "#192d34" : "#f9fbf9";
     ctx.stroke();
   });
+  const [[a, b], [c, d]] = data.cut_points_um ?? [[0, 0], [0, 0]];
   ctx.beginPath();
-  ctx.setLineDash([4, 3]);
-  ctx.arc(x(0), y(0), data.wound_radius_um * scale, 0, 2 * Math.PI);
-  ctx.lineWidth = 1.5;
   ctx.strokeStyle = "#435860";
-  ctx.stroke();
+  if (a === c && b === d) {
+    ctx.setLineDash([4, 3]);
+    ctx.arc(x(a), y(b), data.wound_radius_um * scale, 0, 2 * Math.PI);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  } else {
+    ctx.moveTo(x(a), y(b));
+    ctx.lineTo(x(c), y(d));
+    ctx.lineCap = "round";
+    ctx.lineWidth = 2 * data.wound_radius_um * scale;
+    ctx.globalAlpha = .16;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
   ctx.setLineDash([]);
+  ctx.lineCap = "butt";
   ctx.beginPath();
   ctx.moveTo(14, h-17);
   ctx.lineTo(14 + 20 * scale, h-17);
@@ -180,12 +275,15 @@ function plotChart(runs, index, fieldKey) {
     if (row[index] !== null) paths += '<circle cx="'+x(index)+'" cy="'+y(row[index])+'" r="4" fill="'+traceColors[j]+'"/>';
   });
   paths += '<path d="M'+x(index)+' 14 V136" stroke="#667d73" stroke-dasharray="3 4"/>';
-  paths += '<text x="66" y="153" fill="#465d65" font-size="12">Cut</text><text x="782" y="153" text-anchor="end" fill="#465d65" font-size="12">'+format(runs[0].frames[maxFrame].time*1000)+' ms</text>';
+  const cutX = x((data.cut_frame ?? 1) - 1);
+  paths += '<path d="M'+cutX+' 14 V136" stroke="#a3482b" stroke-dasharray="2 4"/>';
+  paths += '<text x="'+cutX+'" y="153" fill="#465d65" font-size="12">Cut</text><text x="782" y="153" text-anchor="end" fill="#465d65" font-size="12">'+format(runs[0].frames[maxFrame].time*1000)+' ms</text>';
   get("chart").innerHTML = paths;
   get("chart-key").textContent = "Left curve (teal) · Right curve (rust) · " + unit;
 }
 
 function render() {
+  if (!data) return;
   const frameIndex = Number(get("timeline").value);
   const key = get("field").value;
   const field = data.fields[key];
@@ -193,9 +291,15 @@ function render() {
   get("legend-label").textContent = field.label;
   get("low").textContent = format(field.min) + " " + field.unit;
   get("high").textContent = format(field.max) + " " + field.unit;
-  const runs = sides.map(side => data.runs[Number(get(side).value)]);
+  const runs = pickedRuns();
   const time = runs[0].frames[frameIndex].time;
-  get("time").textContent = frameIndex === 0 ? "Before cut" : format(time * 1000) + " ms";
+  const showDelta = get("difference").checked;
+  if (showDelta) {
+    get("legend-label").textContent = field.label + " · Left absolute";
+    get("high").textContent += " | Right difference ±" + format(deltaField.max) + " " + field.unit
+      + " (gray = unpaired cell)";
+  }
+  get("time").textContent = frameIndex === 0 ? "Start" : format(time * 1000) + " ms";
   sides.forEach((side, i) => {
     const run = runs[i];
     const frame = run.frames[frameIndex];
@@ -205,7 +309,13 @@ function render() {
       ? format(frame.open_area) + " µm² uncovered · " + frame.ids.length + " cells"
       : localIndex < 0 ? "Cell " + selectedCell + " was removed by the cut"
       : "Cell " + selectedCell + " · " + format(frame.fields[key][localIndex]) + " " + field.unit;
-    plotTissue(side, frame, key);
+    const deltas = showDelta && i === 1 ? comparison[frameIndex] : null;
+    if (deltas && localIndex >= 0) {
+      const delta = deltas[localIndex];
+      get(side + "-reading").textContent += delta === null ? " · No paired cell"
+        : " · Δ " + format(delta) + " " + field.unit;
+    }
+    plotTissue(side, frame, key, deltas);
   });
   plotChart(runs, frameIndex, key);
 }
@@ -226,13 +336,20 @@ get("play").onclick = () => {
     if (next === maxFrame) stop();
   }, 180);
 };
-get("cut").onclick = () => { stop(); get("timeline").value = 1; render(); };
+get("cut").onclick = () => { stop(); get("timeline").value = data.cut_frame ?? 1; render(); };
 get("cell").onchange = () => { selectedCell = get("cell").value === "" ? null : Number(get("cell").value); render(); };
 get("timeline").oninput = () => { stop(); render(); };
-for (const id of ["left", "right", "field"]) get(id).onchange = render;
+for (const id of ["left", "right"]) get(id).onchange = updateComparison;
+get("field").onchange = () => {
+  get("delta-limit").value = defaultThresholds[get("field").value];
+  updateComparison();
+};
+get("difference").onchange = render;
+get("find-delta").onclick = findDifference;
+get("delta-limit").oninput = () => { get("delta-result").textContent = ""; };
 window.addEventListener("resize", render);
-get("notes").textContent = "Seed " + data.seed + " · " + data.cut_cells + " cells removed. Open area is estimated within the original cut from cell centers and nominal radius. The model keeps electrical and mechanical time separate and uses a fixed nominal cell radius for this replay.";
-render();
+const embedded = JSON.parse(get("replay").textContent);
+if (embedded) loadReplay(embedded);
 </script>
 </body>
 </html>

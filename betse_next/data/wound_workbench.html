@@ -1,0 +1,202 @@
+<style>
+  main.workbench { max-width: 1440px; display: grid; grid-template-columns: minmax(245px, 290px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .workbench header { grid-column: 1 / -1; }
+  .experiment-editor { padding: 14px; background: white; border: 1px solid var(--line); border-radius: 12px; }
+  .experiment-editor h2 { margin: 0 0 8px; font-size: 1.18rem; }
+  #experiment-form { display: grid; gap: 10px; }
+  .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .settings-grid input { width: 100%; font: inherit; border: 1px solid #9caea6; border-radius: 6px; padding: 5px 7px; }
+  #cut-map { width: 100%; height: 220px; border: 1px solid var(--line); border-radius: 8px; background: #f5f8f5; touch-action: none; cursor: crosshair; }
+  #run-experiment { background: var(--accent); color: white; border-color: var(--accent); font-weight: 650; }
+  #experiment-status { display: block; min-height: 2.9em; }
+  #experiment-status[data-error="true"] { color: #983c21; }
+  .download-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  details summary { cursor: pointer; }
+  @media (max-width: 920px) { main.workbench { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<aside class="experiment-editor" aria-label="Experiment editor">
+  <h2>Design a cut</h2>
+  <form id="experiment-form">
+    <div class="settings-grid">
+      <label>Sheet seed<input id="seed" type="number" required min="0" max="4294967295" step="1" value="11"></label>
+      <label>Junctions (%)<input id="junction" type="number" required min="0" max="100" step="any" value="15"></label>
+      <label>Duration (ms)<input id="duration" type="number" required min="20" max="1600" step="20" value="240"></label>
+      <label>Cut time (ms)<input id="cut-time" type="number" required min="0" max="220" step="20" value="0"></label>
+    </div>
+    <p class="quiet" id="editor-instruction">Drag for a slit, or click for a circular cut.</p>
+    <svg id="cut-map" role="img" aria-label="Tissue cut editor" aria-describedby="editor-instruction">
+      <g id="editor-cells"></g>
+      <line id="editor-cut" stroke="#b74b23" stroke-linecap="round" opacity=".58"></line>
+      <circle id="editor-circle" fill="#b74b23" opacity=".58"></circle>
+    </svg>
+    <label for="radius">Cut diameter <output id="diameter">12 µm</output></label>
+    <input id="radius" aria-label="Cut radius in micrometers" type="range" min="2" max="18" step=".5" value="6">
+    <details>
+      <summary>Enter coordinates (µm)</summary>
+      <div class="settings-grid">
+        <label>Start x<input id="x0" required type="number" min="-250" max="250" step="any" value="-12"></label>
+        <label>Start y<input id="y0" required type="number" min="-250" max="250" step="any" value="0"></label>
+        <label>End x<input id="x1" required type="number" min="-250" max="250" step="any" value="12"></label>
+        <label>End y<input id="y1" required type="number" min="-250" max="250" step="any" value="0"></label>
+      </div>
+    </details>
+    <button id="run-experiment" type="submit" disabled>Run comparison</button>
+    <output id="experiment-status" aria-live="polite"></output>
+    <div class="download-actions">
+      <button id="save-design" type="button" disabled>Save settings</button>
+      <button id="save-replay" type="button" disabled>Save replay</button>
+    </div>
+  </form>
+</aside>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelector("main").classList.add("workbench");
+  get("mode-label").textContent = "BETSE Next · Experiment workbench";
+  const coordinates = ["x0", "y0", "x1", "y1"];
+  const number = id => get(id).valueAsNumber;
+  const svg = get("cut-map");
+  const settings = get("experiment-form");
+  let frameMs = 20;
+  let sheetSeed = null;
+  let drawing = null;
+  let running = false;
+  let previewRequest = 0;
+
+  function status(message, error = false) {
+    get("experiment-status").textContent = message;
+    get("experiment-status").dataset.error = String(error);
+  }
+
+  function draw() {
+    const [x0, y0, x1, y1] = coordinates.map(number);
+    if (![x0, y0, x1, y1].every(Number.isFinite)) return;
+    const radius = number("radius");
+    get("diameter").textContent = format(2 * radius) + " µm";
+    const line = get("editor-cut");
+    line.setAttribute("x1", x0);
+    line.setAttribute("y1", -y0);
+    line.setAttribute("x2", x1);
+    line.setAttribute("y2", -y1);
+    line.setAttribute("stroke-width", 2 * radius);
+    const circle = get("editor-circle");
+    circle.setAttribute("cx", x0);
+    circle.setAttribute("cy", -y0);
+    circle.setAttribute("r", x0 === x1 && y0 === y1 ? radius : 0);
+  }
+
+  function point(event) {
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    return [Number(local.x.toFixed(2)), Number((-local.y).toFixed(2))];
+  }
+  function endpoint(first, position) {
+    get("x" + first).value = position[0];
+    get("y" + first).value = position[1];
+  }
+  svg.onpointerdown = (event) => {
+    if (running || sheetSeed === null || event.button !== 0) return;
+    drawing = event.pointerId;
+    svg.setPointerCapture(drawing);
+    const start = point(event);
+    endpoint(0, start);
+    endpoint(1, start);
+    draw();
+  };
+  svg.onpointermove = event => {
+    if (drawing !== event.pointerId) return;
+    endpoint(1, point(event));
+    draw();
+  };
+  svg.onpointerup = svg.onpointercancel = event => {
+    if (drawing === event.pointerId) drawing = null;
+  };
+  for (const id of [...coordinates, "radius"]) get(id).oninput = draw;
+  get("duration").oninput = () => { get("cut-time").max = number("duration") - frameMs; };
+
+  async function readJSON(url, options) {
+    const response = await fetch(url, options);
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "The workbench could not complete the request.");
+    return result;
+  }
+
+  async function loadSheet() {
+    const request = ++previewRequest;
+    get("run-experiment").disabled = true;
+    sheetSeed = null;
+    if (!get("seed").reportValidity()) return;
+    status("Preparing the tissue preview…");
+    try {
+      const seed = number("seed");
+      const sheet = await readJSON("/api/preview?seed=" + seed);
+      if (request !== previewRequest || seed !== number("seed")) return;
+      frameMs = sheet.frame_ms;
+      const [[xmin, ymin], [xmax, ymax]] = sheet.bounds_um;
+      svg.setAttribute("viewBox", [xmin-5, -ymax-5, xmax-xmin+10, ymax-ymin+10].join(" "));
+      const cells = sheet.polygons.map(vertices => {
+        const polygon = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        polygon.setAttribute("points", vertices.map(([x,y]) => x + "," + -y).join(" "));
+        polygon.setAttribute("fill", "#c5ded6");
+        polygon.setAttribute("stroke", "#f5f8f5");
+        polygon.setAttribute("stroke-width", ".4");
+        return polygon;
+      });
+      get("editor-cells").replaceChildren(...cells);
+      sheetSeed = seed;
+      get("run-experiment").disabled = false;
+      status("Ready. Both runs share this seed and cut.");
+      draw();
+    } catch (error) {
+      if (request === previewRequest) status(error.message, true);
+    }
+  }
+
+  function download(name, content, type) {
+    const url = URL.createObjectURL(new Blob([content], {type}));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  settings.onsubmit = async (event) => {
+    event.preventDefault();
+    if (running || sheetSeed !== number("seed") || !settings.reportValidity()) return;
+    const request = {version: 1, seed: sheetSeed, epochs: number("duration") / frameMs,
+      cut_epoch: number("cut-time") / frameMs + 1, radius_um: number("radius"),
+      cut_points_um: [[number("x0"), number("y0")], [number("x1"), number("y1")]],
+      junction_percent: number("junction")};
+    const before = Array.from(settings.querySelectorAll("input, button"), node => [node, node.disabled]);
+    running = true;
+    before.forEach(([node]) => { node.disabled = true; });
+    status("Running both conditions in the Python solver…");
+    let complete = false;
+    try {
+      const replay = await readJSON("/api/run", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify(request)});
+      loadReplay(replay);
+      status(replay.cut_cells + " cells removed · " + replay.runs[0].frames.length + " frames per run");
+      complete = true;
+    } catch (error) {
+      status(error.message, true);
+    } finally {
+      before.forEach(([node, disabled]) => { node.disabled = disabled; });
+      if (complete) get("save-design").disabled = get("save-replay").disabled = false;
+      running = false;
+    }
+  };
+  get("save-design").onclick = () => download("wound-experiment.json", JSON.stringify(data.experiment, null, 2), "application/json");
+  get("save-replay").onclick = async () => {
+    try {
+      const response = await fetch("/replay-template");
+      if (!response.ok) throw new Error("The replay template is unavailable.");
+      const template = await response.text();
+      const payload = JSON.stringify(data).replaceAll("<", "\\u003c");
+      download("Wound-Repair-Replay.html", template.replace("<!-- REPLAY_DATA -->", () => payload), "text/html");
+    } catch (error) { status(error.message, true); }
+  };
+  get("seed").oninput = () => { get("run-experiment").disabled = true; };
+  get("seed").onchange = loadSheet;
+  loadSheet();
+});
+</script>

@@ -18,9 +18,30 @@ pytest -v
 
 ## Wound Repair Lab
 
-Run a circular excision in a 2D epithelial sheet, then compare intact
-feedback, reduced gap-junction permeability, and disabled coupling between
-electrical state and mechanics. Each case starts from the same checkpoint.
+Start the local workbench and open the printed address in your browser.
+
+```bash
+betse-next serve-wound
+```
+
+Drag a slit or click for a circular cut, set the cut time and junction
+percentage, and run the comparison. Both conditions share the same tissue
+trajectory until the cut. **Find first difference** selects the first
+recorded frame where any shared cell reaches the chosen difference threshold.
+The difference view shows right minus left at matched cell IDs, on a symmetric
+scale fixed across the run. In a cell comparison, the chart keeps both original
+measurements visible.
+
+Use **Save replay** for an offline HTML file or **Save settings** to rerun the
+exact design from its seed and intervention settings.
+
+```bash
+betse-next wound-replay --experiment wound-experiment.json --out Wound-Repair-Replay.html
+```
+
+Without a settings file, the command runs the original circular-excision
+example and compares intact feedback, reduced gap-junction permeability,
+and disabled coupling between electrical state and mechanics.
 
 ```bash
 betse-next wound-replay --out Wound-Repair-Lab.html
