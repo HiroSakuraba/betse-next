@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE-Next — Live Bioelectric Tissue Simulator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; background: #090d14; color: #e2e8f0; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    canvas { touch-action: none; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-950/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+      <div>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">BETSE-Next <span class="text-cyan-400 font-normal">Bioelectric Tissue Engine</span></h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">GHK Electrodiffusion · Na⁺/K⁺-ATPase · Harris Voltage-Gated GJs · Compiled GRN</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnPlay" class="px-3 py-1.5 rounded-md text-xs font-medium bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition">Pause</button>
+      <button id="btnStep" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Step</button>
+      <button id="btnReset" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Reset</button>
+      <button id="btnExport" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition">Export JSON</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 max-w-[1600px] w-full mx-auto">
+    <!-- Left Control Rail -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <!-- Presets -->
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Bioelectric Presets</div>
+        <div class="grid grid-cols-2 gap-1.5" id="presetGroup">
+          <button data-preset="homeostasis" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-left">Homeostasis</button>
+          <button data-preset="dipole" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">A–P Dipole</button>
+          <button data-preset="twohead" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">Two-Head</button>
+          <button data-preset="tumor" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">Tumor Patch</button>
+          <button data-preset="inverse" class="preset-btn col-span-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-left">Inverse-Design Live Control (Target Dipole)</button>
+        </div>
+      </section>
+
+      <!-- Interactive Brush Tools -->
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Interactive Perturbation Brush</div>
+        <div class="grid grid-cols-2 gap-1.5" id="toolGroup">
+          <button data-tool="inspect" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Inspect</button>
+          <button data-tool="depol" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-rose-300 border border-slate-700/70">+Na⁺ Depolarize</button>
+          <button data-tool="hyper" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-sky-300 border border-slate-700/70">+K⁺ Hyperpolarize</button>
+          <button data-tool="block_gj" class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-amber-300 border border-slate-700/70">Block GJs</button>
+          <button data-tool="cut" class="tool-btn col-span-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/70">Cut Tissue (Wound)</button>
+        </div>
+        <div class="mt-2.5">
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>Brush Radius</span><span id="lblBrush" class="mono text-slate-200">2.0×</span>
+          </div>
+          <input id="rngBrush" type="range" min="1.0" max="4.0" step="0.25" value="2.0" class="w-full accent-cyan-400" />
+        </div>
+      </section>
+
+      <!-- Physics & Display -->
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Field & Physics</div>
+        <div>
+          <label for="selField" class="block text-[11px] text-slate-400 mb-1">Colorfield</label>
+          <select id="selField" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+            <option value="vmem">Transmembrane Potential Vmem (mV)</option>
+            <option value="na">Intracellular [Na⁺] (mM)</option>
+            <option value="k">Intracellular [K⁺] (mM)</option>
+            <option value="grnA">GRN Morphogen A (Depol-Activated)</option>
+            <option value="gj">Mean Gap-Junction Openness</option>
+          </select>
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>Steps / Frame</span><span id="lblSpeed" class="mono text-slate-200">6</span>
+          </div>
+          <input id="rngSpeed" type="range" min="1" max="20" step="1" value="6" class="w-full accent-cyan-400" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>GJ Surface Scale</span><span id="lblGJ" class="mono text-slate-200">1.0×</span>
+          </div>
+          <input id="rngGJ" type="range" min="0.0" max="4.0" step="0.1" value="1.0" class="w-full accent-cyan-400" />
+        </div>
+        <div class="space-y-1.5 pt-1 text-xs text-slate-300">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkVectors" type="checkbox" checked class="accent-cyan-400" />
+            <span>GJ Current Vectors</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkHarris" type="checkbox" checked class="accent-cyan-400" />
+            <span>Voltage-Gated GJs (Harris 1983)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkPump" type="checkbox" checked class="accent-cyan-400" />
+            <span>Na⁺/K⁺-ATPase Pump</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkGRN" type="checkbox" checked class="accent-cyan-400" />
+            <span>Voltage-Coupled GRN Toggle</span>
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Live Canvas -->
+    <section class="lg:col-span-6 flex flex-col gap-3">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex-1 flex flex-col min-h-[420px]">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-3 text-xs">
+            <span class="text-slate-400">t = <span id="statTime" class="mono text-slate-100">0.00 s</span></span>
+            <span class="text-slate-400">Cells: <span id="statCells" class="mono text-slate-100">0</span></span>
+            <span class="text-slate-400">Edges: <span id="statEdges" class="mono text-slate-100">0</span></span>
+          </div>
+          <div id="inverseBadge" class="hidden px-2 py-0.5 rounded-full text-[11px] bg-amber-500/20 text-amber-300 border border-amber-500/40 mono">
+            RMSE: <span id="statRmse">0.0</span> mV
+          </div>
+        </div>
+        <div id="canvasWrap" class="relative flex-1 w-full rounded-lg overflow-hidden bg-slate-950 border border-slate-800/80 min-h-[360px]">
+          <canvas id="tissueCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+          <!-- Colorbar Legend -->
+          <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+            <div class="bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+              <span id="cbMin" class="mono text-[10px] text-slate-300">-80 mV</span>
+              <div id="cbBar" class="w-28 sm:w-40 h-2.5 rounded-sm" style="background: linear-gradient(90deg, #1d4ed8, #06b6d4, #22c55e, #eab308, #ef4444);"></div>
+              <span id="cbMax" class="mono text-[10px] text-slate-300">0 mV</span>
+            </div>
+            <div id="toolHint" class="hidden sm:block bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1 text-[10px] text-slate-400">
+              Click or drag on tissue
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Telemetry & Inspector -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <!-- Global Stats -->
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Tissue Telemetry</div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-slate-400">Min Vmem</div>
+            <div id="statMinV" class="mono text-xs font-semibold text-sky-400 mt-0.5">0.0 mV</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-slate-400">Mean Vmem</div>
+            <div id="statMeanV" class="mono text-xs font-semibold text-cyan-300 mt-0.5">0.0 mV</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-slate-400">Max Vmem</div>
+            <div id="statMaxV" class="mono text-xs font-semibold text-rose-400 mt-0.5">0.0 mV</div>
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="text-[10px] text-slate-400 mb-1">Vmem Trajectory (Min / Mean / Max)</div>
+          <div class="h-32 w-full bg-slate-950 border border-slate-800 rounded-lg overflow-hidden">
+            <canvas id="traceCanvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Cell Inspector -->
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex-1">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Cell Inspector</div>
+        <div id="inspectorBody" class="space-y-1.5 text-xs">
+          <div class="flex justify-between py-1 border-b border-slate-800/70">
+            <span class="text-slate-400">Cell ID</span><span id="insId" class="mono text-slate-100">#0</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/70">
+            <span class="text-slate-400">Vmem</span><span id="insVmem" class="mono text-cyan-300">0.00 mV</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/70">
+            <span class="text-slate-400">[Na⁺]ᵢ / [K⁺]ᵢ</span><span id="insNaK" class="mono text-slate-200">10.0 / 125.0 mM</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/70">
+            <span class="text-slate-400">[Cl⁻]ᵢ / [P⁻]ᵢ</span><span id="insClP" class="mono text-slate-200">15.0 / 120.0 mM</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/70">
+            <span class="text-slate-400">Dm Scale (Na / K)</span><span id="insDm" class="mono text-slate-200">1.0× / 1.0×</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/70">
+            <span class="text-slate-400">GRN Morphogens (A / B)</span><span id="insGrn" class="mono text-emerald-300">0.10 / 0.10</span>
+          </div>
+          <div class="flex justify-between py-1">
+            <span class="text-slate-400">Mean Local GJ Open</span><span id="insGj" class="mono text-amber-300">1.00</span>
+          </div>
+        </div>
+        <div id="toastMsg" class="mt-3 text-[11px] text-cyan-300 min-h-[16px]"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    // ==================== Physical Constants (Exact BETSE SI Values) ====================
+    const PHYS = {
+      F: 96485.33212,
+      R: 8.314462618,
+      T: 310.0,
+      cm: 0.022,
+      tm: 7.5e-9,
+      cellRadius: 5.0e-6,
+      cellHeight: 10.0e-6,
+      dt: 5.0e-3,
+      // Ions: [Na+, K+, Cl-, P-]
+      z: [1.0, 1.0, -1.0, -1.0],
+      cCellInit: [10.0, 125.0, 15.0, 120.0],
+      cEnvInit: [145.0, 5.0, 140.0, 10.0],
+      Dm: [1.0e-18, 1.0e-17, 2.0e-18, 0.0],
+      Dgj: [1.33e-9, 1.96e-9, 2.03e-9, 0.0],
+      // Na+/K+-ATPase
+      alphaNaK: 1.0e-7,
+      deltaGATP: -54000.0,
+      cATP: 1.5, cADP: 0.15, cPi: 0.5,
+      KmNa: 12.0, KmK: 0.2, KmATP: 0.5,
+      // Harris (1983) GJ
+      gjSurface: 5.0e-8,
+      gjLen: 26.0e-9,
+      gjVthresh: 15.0,
+      gjMin: 0.10,
+      lamb: 0.0013, A1: 0.077, A2: 0.14
+    };
+
+    // ==================== Procedural Hex-Jittered Voronoi Tissue ====================
+    function buildTissue(nx = 13, ny = 13) {
+      const r = PHYS.cellRadius;
+      const spacing = 2.0 * r;
+      const pts = [];
+      let seed = 42;
+      const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+      for (let row = 0; row < ny; row++) {
+        for (let col = 0; col < nx; col++) {
+          let x = col * spacing + (row % 2 === 1 ? 0.5 * spacing : 0);
+          let y = row * spacing * (Math.sqrt(3) / 2);
+          pts.push([x, y]);
+        }
+      }
+      let mx = 0, my = 0;
+      for (const p of pts) { mx += p[0]; my += p[1]; }
+      mx /= pts.length; my /= pts.length;
+
+      const maxRad = 0.47 * Math.min(nx, ny) * spacing;
+      const cells = [];
+      for (const p of pts) {
+        const x = (p[0] - mx) + (rand() - 0.5) * 0.28 * r;
+        const y = (p[1] - my) + (rand() - 0.5) * 0.28 * r;
+        if (Math.hypot(x, y) <= maxRad) {
+          cells.push({ x, y });
+        }
+      }
+
+      const N = cells.length;
+      const edges = [];
+      const edgeThresh = 2.55 * r;
+      for (let i = 0; i < N; i++) {
+        for (let j = i + 1; j < N; j++) {
+          const d = Math.hypot(cells[j].x - cells[i].x, cells[j].y - cells[i].y);
+          if (d <= edgeThresh) {
+            edges.push({ src: i, dst: j, len: d, dualLen: 1.15 * r, area: 1.15 * r * PHYS.cellHeight });
+          }
+        }
+      }
+
+      // Compute clipped Voronoi polygons for crisp organic rendering via half-plane clipping
+      const polys = cells.map((c, idx) => {
+        const k = 12;
+        let poly = [];
+        for (let a = 0; a < k; a++) {
+          const ang = (a / k) * Math.PI * 2;
+          poly.push([c.x + 1.18 * r * Math.cos(ang), c.y + 1.18 * r * Math.sin(ang)]);
+        }
+        for (let j = 0; j < N; j++) {
+          if (j === idx) continue;
+          const dx = cells[j].x - c.x, dy = cells[j].y - c.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 3.2 * r) continue;
+          const midx = 0.5 * (c.x + cells[j].x), midy = 0.5 * (c.y + cells[j].y);
+          const nxv = dx / dist, nyv = dy / dist;
+          const out = [];
+          for (let p = 0; p < poly.length; p++) {
+            const A = poly[p], B = poly[(p + 1) % poly.length];
+            const dA = (A[0] - midx) * nxv + (A[1] - midy) * nyv;
+            const dB = (B[0] - midx) * nxv + (B[1] - midy) * nyv;
+            if (dA <= 0) out.push(A);
+            if ((dA <= 0) !== (dB <= 0)) {
+              const t = dA / (dA - dB);
+              out.push([A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])]);
+            }
+          }
+          poly = out;
+          if (poly.length < 3) break;
+        }
+        return poly;
+      });
+
+      const cellArea = new Float64Array(N);
+      const cellVol = new Float64Array(N);
+      const cellSa = new Float64Array(N);
+      let maxExtent = 1e-6;
+      for (let i = 0; i < N; i++) {
+        maxExtent = Math.max(maxExtent, Math.abs(cells[i].x) + 1.5 * r, Math.abs(cells[i].y) + 1.5 * r);
+        const poly = polys[i];
+        let area = 0, perim = 0;
+        for (let p = 0; p < poly.length; p++) {
+          const A = poly[p], B = poly[(p + 1) % poly.length];
+          area += A[0] * B[1] - B[0] * A[1];
+          perim += Math.hypot(B[0] - A[0], B[1] - A[1]);
+        }
+        cellArea[i] = Math.max(0.5 * Math.abs(area), 0.5 * Math.PI * r * r);
+        cellVol[i] = cellArea[i] * PHYS.cellHeight;
+        cellSa[i] = Math.max(perim, 2 * Math.PI * 0.7 * r) * PHYS.cellHeight;
+      }
+
+      return { N, E: edges.length, cells, edges, polys, cellArea, cellVol, cellSa, maxExtent };
+    }
+
+    // ==================== Smooth GHK & Physics Step ====================
+    function electrofluxGHK(cA, cB, Dc, d, zc, vBA) {
+      const alpha = (zc * vBA * PHYS.F) / (PHYS.R * PHYS.T);
+      if (Math.abs(alpha) < 1e-5) {
+        return -(Dc / d) * ((cB - cA) + 0.5 * alpha * (cB + cA) + (alpha * alpha / 12.0) * (cB - cA));
+      }
+      const expNeg = Math.exp(-alpha);
+      const deno = -Math.expm1(-alpha);
+      return -((Dc * alpha) / d) * ((cB - cA * expNeg) / deno);
+    }
+
+    const mesh = buildTissue(13, 13);
+    const state = {
+      t: 0,
+      preset: 'homeostasis',
+      tool: 'inspect',
+      field: 'vmem',
+      running: true,
+      speed: 6,
+      gjScale: 1.0,
+      brushMult: 2.0,
+      showVectors: true,
+      useHarris: true,
+      usePump: true,
+      useGRN: true,
+      selectedCell: Math.floor(mesh.N / 2),
+      alive: new Uint8Array(mesh.N),
+      c: [new Float64Array(mesh.N), new Float64Array(mesh.N), new Float64Array(mesh.N), new Float64Array(mesh.N)],
+      vm: new Float64Array(mesh.N),
+      dmNaScale: new Float64Array(mesh.N),
+      dmKScale: new Float64Array(mesh.N),
+      gjOpen: new Float64Array(mesh.E),
+      gjBlock: new Float64Array(mesh.E),
+      gjFluxNet: new Float64Array(mesh.E),
+      grnA: new Float64Array(mesh.N),
+      grnB: new Float64Array(mesh.N),
+      targetVm: new Float64Array(mesh.N),
+      trace: []
+    };
+
+    function recomputeVmem() {
+      for (let i = 0; i < mesh.N; i++) {
+        if (!state.alive[i]) { state.vm[i] = 0; continue; }
+        let rho = 0;
+        for (let k = 0; k < 4; k++) rho += PHYS.F * PHYS.z[k] * state.c[k][i];
+        state.vm[i] = (rho * (mesh.cellVol[i] / mesh.cellSa[i])) / PHYS.cm;
+      }
+    }
+
+    function applyPreset(name) {
+      state.preset = name;
+      state.t = 0;
+      state.trace = [];
+      state.alive.fill(1);
+      for (let k = 0; k < 4; k++) state.c[k].fill(PHYS.cCellInit[k]);
+      state.dmNaScale.fill(1.0);
+      state.dmKScale.fill(1.0);
+      state.gjOpen.fill(1.0);
+      state.gjBlock.fill(1.0);
+      state.gjFluxNet.fill(0.0);
+      state.grnA.fill(0.1);
+      state.grnB.fill(0.1);
+
+      const ext = mesh.maxExtent;
+      for (let i = 0; i < mesh.N; i++) {
+        const cx = mesh.cells[i].x, cy = mesh.cells[i].y;
+        state.targetVm[i] = cx < 0 ? -0.020 : -0.062;
+        if (name === 'dipole') {
+          if (cx < 0) { state.dmNaScale[i] = 6.5; state.dmKScale[i] = 0.55; }
+          else { state.dmNaScale[i] = 0.6; state.dmKScale[i] = 1.6; }
+        } else if (name === 'twohead') {
+          if (Math.abs(cx) > 0.36 * ext) { state.dmNaScale[i] = 7.0; state.dmKScale[i] = 0.5; }
+          else { state.dmNaScale[i] = 0.6; state.dmKScale[i] = 1.5; }
+        } else if (name === 'tumor') {
+          if (Math.hypot(cx, cy) < 0.28 * ext) { state.dmNaScale[i] = 9.0; state.dmKScale[i] = 0.45; }
+        }
+      }
+      if (name === 'tumor') {
+        for (let e = 0; e < mesh.E; e++) {
+          const a = mesh.cells[mesh.edges[e].src], b = mesh.cells[mesh.edges[e].dst];
+          const inA = Math.hypot(a.x, a.y) < 0.28 * ext;
+          const inB = Math.hypot(b.x, b.y) < 0.28 * ext;
+          if (inA !== inB) state.gjBlock[e] = 0.05;
+        }
+      }
+      recomputeVmem();
+      document.getElementById('inverseBadge').classList.toggle('hidden', name !== 'inverse');
+      updatePresetButtons();
+    }
+
+    function stepPhysics() {
+      const dt = PHYS.dt;
+      const N = mesh.N, E = mesh.E;
+      const dc0 = new Float64Array(N), dc1 = new Float64Array(N), dc2 = new Float64Array(N);
+      const dcArr = [dc0, dc1, dc2];
+
+      // Live closed-loop inverse control when in "inverse" preset
+      if (state.preset === 'inverse') {
+        const lr = 0.35;
+        for (let i = 0; i < N; i++) {
+          if (!state.alive[i]) continue;
+          const err = state.targetVm[i] - state.vm[i]; // positive -> need depolarize (+Na, -K)
+          state.dmNaScale[i] = Math.min(12.0, Math.max(0.15, state.dmNaScale[i] * Math.exp(lr * err * 20)));
+          state.dmKScale[i] = Math.min(8.0, Math.max(0.15, state.dmKScale[i] * Math.exp(-lr * err * 20)));
+        }
+      }
+
+      // 1. Transmembrane GHK + Na/K-ATPase
+      for (let i = 0; i < N; i++) {
+        if (!state.alive[i]) continue;
+        const vm = state.vm[i];
+        const saVol = mesh.cellSa[i] / mesh.cellVol[i];
+        const fNa = electrofluxGHK(PHYS.cEnvInit[0], state.c[0][i], PHYS.Dm[0] * state.dmNaScale[i], PHYS.tm, 1.0, vm);
+        const fK = electrofluxGHK(PHYS.cEnvInit[1], state.c[1][i], PHYS.Dm[1] * state.dmKScale[i], PHYS.tm, 1.0, vm);
+        const fCl = electrofluxGHK(PHYS.cEnvInit[2], state.c[2][i], PHYS.Dm[2], PHYS.tm, -1.0, vm);
+
+        let pNa = 0, pK = 0;
+        if (state.usePump) {
+          const cNai = state.c[0][i], cKi = state.c[1][i];
+          const Qnum = (PHYS.cADP * 1e-3) * (PHYS.cPi * 1e-3) * Math.pow(PHYS.cEnvInit[0] * 1e-3, 3) * Math.pow(cKi * 1e-3, 2);
+          const Qden = Math.max(1e-15, (PHYS.cATP * 1e-3) * Math.pow(cNai * 1e-3, 3) * Math.pow(PHYS.cEnvInit[1] * 1e-3, 2));
+          const Keq = Math.exp(-(PHYS.deltaGATP / (PHYS.R * PHYS.T) - (PHYS.F * vm) / (PHYS.R * PHYS.T)));
+          const naR = Math.pow(cNai / PHYS.KmNa, 3);
+          const kR = Math.pow(PHYS.cEnvInit[1] / PHYS.KmK, 2);
+          const atpR = PHYS.cATP / PHYS.KmATP;
+          const fwd = (naR * kR * atpR) / ((1 + naR) * (1 + kR) * (1 + atpR));
+          pNa = -3.0 * PHYS.alphaNaK * fwd * (1.0 - (Qnum / Qden) / Keq);
+          pK = -(2.0 / 3.0) * pNa;
+        }
+        dc0[i] += (fNa + pNa) * saVol;
+        dc1[i] += (fK + pK) * saVol;
+        dc2[i] += fCl * saVol;
+      }
+
+      // 2. Sparse DEC Gap-Junction Electrodiffusion + Harris (1983) Gating
+      const dtMs = dt * 1000.0;
+      for (let e = 0; e < E; e++) {
+        const edge = mesh.edges[e];
+        const i = edge.src, j = edge.dst;
+        if (!state.alive[i] || !state.alive[j] || state.gjScale <= 0) {
+          state.gjFluxNet[e] = 0;
+          continue;
+        }
+        const vgj = state.vm[j] - state.vm[i];
+        if (state.useHarris) {
+          const v1 = 1000.0 * Math.abs(vgj);
+          const alpha = PHYS.lamb * Math.exp(-PHYS.A1 * (v1 - PHYS.gjVthresh));
+          const bRaw = PHYS.lamb * Math.exp(PHYS.A2 * (v1 - PHYS.gjVthresh));
+          const beta = bRaw / (1.0 + 50.0 * bRaw);
+          state.gjOpen[e] = state.gjBlock[e] * ((state.gjOpen[e] + dtMs * (alpha + beta * PHYS.gjMin)) / (1.0 + (alpha + beta) * dtMs));
+        } else {
+          state.gjOpen[e] = state.gjBlock[e];
+        }
+
+        let netCurrent = 0;
+        const coeff = PHYS.gjSurface * state.gjScale * state.gjOpen[e];
+        for (let k = 0; k < 3; k++) {
+          const fgj = electrofluxGHK(state.c[k][i], state.c[k][j], PHYS.Dgj[k] * coeff, PHYS.gjLen, PHYS.z[k], vgj);
+          const molRate = fgj * edge.area;
+          dcArr[k][j] += molRate / mesh.cellVol[j];
+          dcArr[k][i] -= molRate / mesh.cellVol[i];
+          netCurrent += PHYS.F * PHYS.z[k] * fgj;
+        }
+        state.gjFluxNet[e] = netCurrent;
+      }
+
+      // 3. Update Concentrations & Vmem
+      for (let i = 0; i < N; i++) {
+        if (!state.alive[i]) continue;
+        for (let k = 0; k < 3; k++) {
+          state.c[k][i] = Math.max(1e-6, state.c[k][i] + dt * dcArr[k][i]);
+        }
+      }
+      recomputeVmem();
+
+      // 4. Compiled Voltage-Coupled GRN Toggle Switch
+      if (state.useGRN) {
+        for (let i = 0; i < N; i++) {
+          if (!state.alive[i]) continue;
+          const vMv = state.vm[i] * 1000.0;
+          const sigDep = 1.0 / (1.0 + Math.exp(-(vMv + 38.0) / 8.0));
+          const sigHyp = 1.0 - sigDep;
+          const A = state.grnA[i], B = state.grnB[i];
+          const dA = 0.25 * sigDep / (1.0 + (B / 0.5) ** 2) - 0.12 * A;
+          const dB = 0.25 * sigHyp / (1.0 + (A / 0.5) ** 2) - 0.12 * B;
+          state.grnA[i] = Math.max(0, A + dt * dA);
+          state.grnB[i] = Math.max(0, B + dt * dB);
+        }
+      }
+
+      state.t += dt;
+    }
+
+    // ==================== Colormap & Rendering ====================
+    function sampleColor(t) {
+      const c = Math.max(0, Math.min(1, t));
+      const stops = [
+        [29, 78, 216],   // deep blue (-80 mV)
+        [6, 182, 212],   // cyan
+        [34, 197, 94],   // emerald
+        [234, 179, 8],   // amber
+        [239, 68, 68]    // rose/red (0 mV)
+      ];
+      const idx = c * (stops.length - 1);
+      const lo = Math.floor(idx), hi = Math.min(stops.length - 1, lo + 1);
+      const f = idx - lo;
+      const r = Math.round(stops[lo][0] + f * (stops[hi][0] - stops[lo][0]));
+      const g = Math.round(stops[lo][1] + f * (stops[hi][1] - stops[lo][1]));
+      const b = Math.round(stops[lo][2] + f * (stops[hi][2] - stops[lo][2]));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    const canvas = document.getElementById('tissueCanvas');
+    const ctx = canvas.getContext('2d');
+    const traceCanvas = document.getElementById('traceCanvas');
+    const tctx = traceCanvas.getContext('2d');
+
+    function resizeCanvases() {
+      const rect = document.getElementById('canvasWrap').getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      const trect = traceCanvas.parentElement.getBoundingClientRect();
+      traceCanvas.width = Math.max(200, Math.floor(trect.width * dpr));
+      traceCanvas.height = Math.max(100, Math.floor(trect.height * dpr));
+    }
+
+    function worldToScreen(wx, wy) {
+      const w = canvas.width, h = canvas.height;
+      const scale = 0.44 * Math.min(w, h) / mesh.maxExtent;
+      return [w * 0.5 + wx * scale, h * 0.5 - wy * scale, scale];
+    }
+
+    function screenToWorld(sx, sy) {
+      const w = canvas.width, h = canvas.height;
+      const scale = 0.44 * Math.min(w, h) / mesh.maxExtent;
+      return [(sx - w * 0.5) / scale, -(sy - h * 0.5) / scale];
+    }
+
+    function getCellFieldValue(i) {
+      if (state.field === 'vmem') return state.vm[i] * 1000.0;
+      if (state.field === 'na') return state.c[0][i];
+      if (state.field === 'k') return state.c[1][i];
+      if (state.field === 'grnA') return state.grnA[i];
+      // Mean local GJ openness
+      let sum = 0, cnt = 0;
+      for (let e = 0; e < mesh.E; e++) {
+        if (mesh.edges[e].src === i || mesh.edges[e].dst === i) { sum += state.gjOpen[e]; cnt++; }
+      }
+      return cnt ? sum / cnt : 0;
+    }
+
+    function getFieldRange() {
+      if (state.field === 'vmem') return [-80, 0, 'mV'];
+      if (state.field === 'na') return [5, 45, 'mM'];
+      if (state.field === 'k') return [90, 140, 'mM'];
+      if (state.field === 'grnA') return [0, 2.0, 'a.u.'];
+      return [0, 1.0, 'open'];
+    }
+
+    function renderTissue() {
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#070b12';
+      ctx.fillRect(0, 0, w, h);
+
+      const [fMin, fMax, unit] = getFieldRange();
+      document.getElementById('cbMin').textContent = `${fMin} ${unit}`;
+      document.getElementById('cbMax').textContent = `${fMax} ${unit}`;
+
+      // Draw Voronoi cells
+      for (let i = 0; i < mesh.N; i++) {
+        const poly = mesh.polys[i];
+        if (!poly || poly.length < 3) continue;
+        ctx.beginPath();
+        for (let p = 0; p < poly.length; p++) {
+          const [sx, sy] = worldToScreen(poly[p][0], poly[p][1]);
+          if (p === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        if (!state.alive[i]) {
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          continue;
+        }
+        const val = getCellFieldValue(i);
+        const norm = (val - fMin) / (fMax - fMin);
+        ctx.fillStyle = sampleColor(norm);
+        ctx.fill();
+        ctx.strokeStyle = i === state.selectedCell ? '#ffffff' : 'rgba(9, 13, 20, 0.72)';
+        ctx.lineWidth = i === state.selectedCell ? 2.5 : 1.0;
+        ctx.stroke();
+      }
+
+      // Optional GJ current vector overlay
+      if (state.showVectors) {
+        ctx.lineWidth = 1.4;
+        for (let e = 0; e < mesh.E; e++) {
+          const edge = mesh.edges[e];
+          if (!state.alive[edge.src] || !state.alive[edge.dst]) continue;
+          const cur = state.gjFluxNet[e];
+          if (Math.abs(cur) < 1e-6) continue;
+          const a = mesh.cells[edge.src], b = mesh.cells[edge.dst];
+          const mx = 0.5 * (a.x + b.x), my = 0.5 * (a.y + b.y);
+          const dir = cur >= 0 ? 1 : -1;
+          const ux = ((b.x - a.x) / edge.len) * dir;
+          const uy = ((b.y - a.y) / edge.len) * dir;
+          const mag = Math.min(1.0, Math.log10(1 + Math.abs(cur) * 1e4) / 2.5);
+          const L = 0.45 * PHYS.cellRadius * mag;
+          const [x1, y1] = worldToScreen(mx - ux * L, my - uy * L);
+          const [x2, y2] = worldToScreen(mx + ux * L, my + uy * L);
+          ctx.strokeStyle = `rgba(255, 255, 255, ${0.25 + 0.65 * mag})`;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    function renderTrace() {
+      const w = traceCanvas.width, h = traceCanvas.height;
+      tctx.clearRect(0, 0, w, h);
+      tctx.fillStyle = '#070b12';
+      tctx.fillRect(0, 0, w, h);
+      const tr = state.trace;
+      if (tr.length < 2) return;
+
+      const yMin = -90, yMax = 10;
+      const toY = v => h - ((v - yMin) / (yMax - yMin)) * (h - 16) - 8;
+      // Zero & -60 mV reference lines
+      tctx.strokeStyle = 'rgba(148,163,184,0.18)';
+      tctx.lineWidth = 1;
+      for (const ref of [0, -30, -60]) {
+        const y = toY(ref);
+        tctx.beginPath(); tctx.moveTo(0, y); tctx.lineTo(w, y); tctx.stroke();
+      }
+
+      const drawLine = (key, color) => {
+        tctx.strokeStyle = color;
+        tctx.lineWidth = key === 'mean' ? 2.0 : 1.2;
+        tctx.beginPath();
+        for (let i = 0; i < tr.length; i++) {
+          const x = (i / (tr.length - 1)) * (w - 8) + 4;
+          const y = toY(tr[i][key]);
+          if (i === 0) tctx.moveTo(x, y); else tctx.lineTo(x, y);
+        }
+        tctx.stroke();
+      };
+      drawLine('min', '#38bdf8');
+      drawLine('max', '#fb7185');
+      drawLine('mean', '#22d3ee');
+    }
+
+    function updateTelemetry() {
+      let minV = Infinity, maxV = -Infinity, sumV = 0, aliveCount = 0, sqErr = 0;
+      for (let i = 0; i < mesh.N; i++) {
+        if (!state.alive[i]) continue;
+        const vMv = state.vm[i] * 1000.0;
+        minV = Math.min(minV, vMv);
+        maxV = Math.max(maxV, vMv);
+        sumV += vMv;
+        aliveCount++;
+        const err = vMv - state.targetVm[i] * 1000.0;
+        sqErr += err * err;
+      }
+      const meanV = aliveCount ? sumV / aliveCount : 0;
+      if (!aliveCount) { minV = 0; maxV = 0; }
+
+      document.getElementById('statTime').textContent = `${state.t.toFixed(2)} s`;
+      document.getElementById('statCells').textContent = String(aliveCount);
+      document.getElementById('statEdges').textContent = String(mesh.E);
+      document.getElementById('statMinV').textContent = `${minV.toFixed(1)} mV`;
+      document.getElementById('statMeanV').textContent = `${meanV.toFixed(1)} mV`;
+      document.getElementById('statMaxV').textContent = `${maxV.toFixed(1)} mV`;
+
+      if (state.preset === 'inverse') {
+        const rmse = aliveCount ? Math.sqrt(sqErr / aliveCount) : 0;
+        document.getElementById('statRmse').textContent = rmse.toFixed(2);
+      }
+
+      state.trace.push({ min: minV, mean: meanV, max: maxV });
+      if (state.trace.length > 160) state.trace.shift();
+      renderTrace();
+
+      // Inspector
+      const idx = state.selectedCell;
+      document.getElementById('insId').textContent = `#${idx}${state.alive[idx] ? '' : ' (cut)'}`;
+      document.getElementById('insVmem').textContent = `${(state.vm[idx] * 1000).toFixed(2)} mV`;
+      document.getElementById('insNaK').textContent = `${state.c[0][idx].toFixed(1)} / ${state.c[1][idx].toFixed(1)} mM`;
+      document.getElementById('insClP').textContent = `${state.c[2][idx].toFixed(1)} / ${state.c[3][idx].toFixed(1)} mM`;
+      document.getElementById('insDm').textContent = `${state.dmNaScale[idx].toFixed(1)}× / ${state.dmKScale[idx].toFixed(1)}×`;
+      document.getElementById('insGrn').textContent = `${state.grnA[idx].toFixed(2)} / ${state.grnB[idx].toFixed(2)}`;
+      let gjSum = 0, gjCnt = 0;
+      for (let e = 0; e < mesh.E; e++) {
+        if (mesh.edges[e].src === idx || mesh.edges[e].dst === idx) { gjSum += state.gjOpen[e]; gjCnt++; }
+      }
+      document.getElementById('insGj').textContent = gjCnt ? (gjSum / gjCnt).toFixed(2) : '0.00';
+    }
+
+    // ==================== Interactive Pointer Brush ====================
+    let dragging = false;
+    function applyBrushAt(ev) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const sx = (ev.clientX - rect.left) * dpr;
+      const sy = (ev.clientY - rect.top) * dpr;
+      const [wx, wy] = screenToWorld(sx, sy);
+
+      let nearest = 0, bestD = Infinity;
+      const brushRad = state.brushMult * PHYS.cellRadius;
+      for (let i = 0; i < mesh.N; i++) {
+        const d = Math.hypot(mesh.cells[i].x - wx, mesh.cells[i].y - wy);
+        if (d < bestD) { bestD = d; nearest = i; }
+        if (d <= brushRad) {
+          if (state.tool === 'depol') { state.dmNaScale[i] = 8.0; state.dmKScale[i] = 0.5; }
+          else if (state.tool === 'hyper') { state.dmNaScale[i] = 0.5; state.dmKScale[i] = 4.0; }
+          else if (state.tool === 'cut') { state.alive[i] = 0; state.vm[i] = 0; }
+        }
+      }
+      if (state.tool === 'block_gj') {
+        for (let e = 0; e < mesh.E; e++) {
+          const a = mesh.cells[mesh.edges[e].src], b = mesh.cells[mesh.edges[e].dst];
+          const mx = 0.5 * (a.x + b.x), my = 0.5 * (a.y + b.y);
+          if (Math.hypot(mx - wx, my - wy) <= brushRad) {
+            state.gjBlock[e] = 0.0;
+            state.gjOpen[e] = 0.0;
+          }
+        }
+      }
+      state.selectedCell = nearest;
+      renderTissue();
+      updateTelemetry();
+    }
+
+    canvas.addEventListener('pointerdown', ev => { dragging = true; applyBrushAt(ev); });
+    canvas.addEventListener('pointermove', ev => { if (dragging) applyBrushAt(ev); });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    // ==================== UI Wiring ====================
+    function updatePresetButtons() {
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        const active = btn.dataset.preset === state.preset;
+        btn.classList.toggle('ring-1', active);
+        btn.classList.toggle('ring-cyan-400', active && state.preset !== 'inverse');
+        btn.classList.toggle('ring-amber-400', active && state.preset === 'inverse');
+      });
+    }
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.tool = btn.dataset.tool;
+        document.querySelectorAll('.tool-btn').forEach(b => {
+          const active = b.dataset.tool === state.tool;
+          b.classList.toggle('bg-cyan-500/20', active);
+          b.classList.toggle('border-cyan-500/40', active);
+        });
+      });
+    });
+
+    document.getElementById('btnPlay').addEventListener('click', () => {
+      state.running = !state.running;
+      document.getElementById('btnPlay').textContent = state.running ? 'Pause' : 'Play';
+    });
+    document.getElementById('btnStep').addEventListener('click', () => {
+      stepPhysics(); renderTissue(); updateTelemetry();
+    });
+    document.getElementById('btnReset').addEventListener('click', () => applyPreset(state.preset));
+    document.getElementById('selField').addEventListener('change', e => { state.field = e.target.value; renderTissue(); });
+    document.getElementById('rngSpeed').addEventListener('input', e => {
+      state.speed = Number(e.target.value);
+      document.getElementById('lblSpeed').textContent = String(state.speed);
+    });
+    document.getElementById('rngGJ').addEventListener('input', e => {
+      state.gjScale = Number(e.target.value);
+      document.getElementById('lblGJ').textContent = `${state.gjScale.toFixed(1)}×`;
+    });
+    document.getElementById('rngBrush').addEventListener('input', e => {
+      state.brushMult = Number(e.target.value);
+      document.getElementById('lblBrush').textContent = `${state.brushMult.toFixed(2)}×`;
+    });
+    document.getElementById('chkVectors').addEventListener('change', e => { state.showVectors = e.target.checked; renderTissue(); });
+    document.getElementById('chkHarris').addEventListener('change', e => { state.useHarris = e.target.checked; });
+    document.getElementById('chkPump').addEventListener('change', e => { state.usePump = e.target.checked; });
+    document.getElementById('chkGRN').addEventListener('change', e => { state.useGRN = e.target.checked; });
+
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const payload = {
+        format: 'betse_next_snapshot_v1',
+        preset: state.preset,
+        time_s: state.t,
+        n_cells: mesh.N,
+        vmem_mV: Array.from(state.vm, v => Number((v * 1000).toFixed(3))),
+        c_Na_mM: Array.from(state.c[0], v => Number(v.toFixed(3))),
+        c_K_mM: Array.from(state.c[1], v => Number(v.toFixed(3))),
+        grn_A: Array.from(state.grnA, v => Number(v.toFixed(4))),
+        dm_Na_scale: Array.from(state.dmNaScale, v => Number(v.toFixed(3))),
+        dm_K_scale: Array.from(state.dmKScale, v => Number(v.toFixed(3)))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `betse_next_${state.preset}_t${state.t.toFixed(1)}s.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      document.getElementById('toastMsg').textContent = `Exported snapshot at t = ${state.t.toFixed(2)} s.`;
+    });
+
+    // ==================== Animation Loop ====================
+    let rafId = null;
+    function loop() {
+      if (state.running) {
+        for (let s = 0; s < state.speed; s++) stepPhysics();
+        renderTissue();
+        updateTelemetry();
+      }
+      rafId = requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('resize', () => { resizeCanvases(); renderTissue(); renderTrace(); });
+    window.onload = () => {
+      resizeCanvases();
+      applyPreset('dipole');
+      // Run 25 warm-up steps so initial frame opens with a vivid bioelectric dipole
+      for (let s = 0; s < 25; s++) stepPhysics();
+      renderTissue();
+      updateTelemetry();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>

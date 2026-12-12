@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE-Next Milestone 5 · Closed-Loop MPC &amp; Compiled GRN Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { background: #070b14; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .panel { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(51, 65, 85, 0.72); }
+    .btn-active { background: rgba(14, 116, 144, 0.45); border-color: #22d3ee; color: #ecfeff; }
+    input[type="range"] { accent-color: #22d3ee; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="px-5 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 bg-slate-950/90">
+    <div class="flex items-center gap-3">
+      <div class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+      <div>
+        <h1 class="text-base font-semibold tracking-tight text-slate-100">
+          BETSE-Next <span class="text-cyan-400">Milestone 5 · Closed-Loop Bioelectric MPC &amp; Compiled GRN Studio</span>
+        </h1>
+        <p class="text-xs text-slate-400">
+          Zero-eval() SBML/Hill Gene Regulatory Networks · Bi-Directional Vmem&harr;GRN Feedback · Receding-Horizon MPC Disturbance Rejection
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnPause" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 transition">Pause</button>
+      <button id="btnReset" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">Reset</button>
+      <button id="btnDisturb" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/60 text-rose-200 transition">Inject Tumor Na+ Leak</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1640px] w-full mx-auto">
+    <!-- Left Controls -->
+    <aside class="lg:col-span-3 flex flex-col gap-3.5">
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Closed-Loop Controller</h2>
+        <div class="flex flex-col gap-1.5">
+          <button data-ctrl="mpc" class="ctrl-btn btn-active text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-700/80 transition">
+            Differentiable Receding-Horizon MPC
+          </button>
+          <button data-ctrl="pi" class="ctrl-btn text-left px-3 py-2 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Closed-Loop PI Ion-Channel Feedback
+          </button>
+          <button data-ctrl="open" class="ctrl-btn text-left px-3 py-2 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Open-Loop (Uncontrolled Baseline)
+          </button>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Target Bioelectric Pattern</h2>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-target="dipole" class="tgt-btn btn-active px-2.5 py-2 rounded-lg text-[11px] font-medium border border-slate-700/80 text-center transition">A-P Dipole</button>
+          <button data-target="twohead" class="tgt-btn px-2.5 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-center transition">Two-Headed</button>
+          <button data-target="healthy" class="tgt-btn px-2.5 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-center transition">Tumor Rescue</button>
+          <button data-target="ring" class="tgt-btn px-2.5 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-center transition">Organoid Ring</button>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5 flex flex-col gap-3">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">GRN &amp; Control Parameters</h2>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Controller Gain / Authority</span>
+            <span id="lblGain" class="font-mono text-cyan-300">1.0×</span>
+          </div>
+          <input id="slGain" type="range" min="0.2" max="2.2" step="0.1" value="1.0" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">GRN &rarr; Channel Feedback</span>
+            <span id="lblFeedback" class="font-mono text-emerald-300">0.60</span>
+          </div>
+          <input id="slFeedback" type="range" min="0" max="1.2" step="0.05" value="0.6" class="w-full" />
+        </div>
+
+        <div class="pt-1 border-t border-slate-800 flex flex-col gap-2 text-xs text-slate-300">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkGJ" type="checkbox" checked class="accent-cyan-400" />
+            <span>Harris Voltage-Gated Gap Junctions</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkDisturbActive" type="checkbox" checked class="accent-rose-400" />
+            <span>Active Tumor Na<sup>+</sup> Leak Perturbation</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Compiled GRN Topology</h2>
+        <div class="text-[11px] text-slate-300 space-y-1.5 font-mono bg-slate-950/70 p-2.5 rounded-lg border border-slate-800">
+          <div><span class="text-amber-300">Depol (&gt;-45mV)</span> &rarr; <span class="text-rose-300">Notum (Head)</span></div>
+          <div><span class="text-sky-300">Hyper (&lt;-45mV)</span> &rarr; <span class="text-cyan-300">&beta;-Catenin (Tail)</span></div>
+          <div class="text-slate-400">Notum &dashv; &beta;-Catenin (Hill n=2)</div>
+          <div class="text-emerald-300">Feedback: Notum &rarr; +Dm<sub>Na</sub>, &beta;Cat &rarr; +Dm<sub>K</sub></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Dual Maps + Live RMSE Chart -->
+    <section class="lg:col-span-6 flex flex-col gap-3.5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <!-- Left Map: Vmem -->
+        <div class="panel rounded-xl p-3 flex flex-col">
+          <div class="flex items-center justify-between text-xs text-slate-400 pb-2 px-0.5">
+            <span class="font-semibold text-slate-200">Transmembrane Voltage V<sub>mem</sub></span>
+            <span class="font-mono text-[11px]">Click to perturb</span>
+          </div>
+          <div class="relative h-[290px] rounded-lg overflow-hidden bg-[#04070e] border border-slate-800/80">
+            <canvas id="vmemCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+            <div class="absolute bottom-2 left-2 bg-slate-950/85 border border-slate-700/70 rounded px-2 py-1 flex items-center gap-2 text-[10px] font-mono">
+              <span class="text-sky-300">-80</span>
+              <div class="w-20 h-2 rounded-sm" style="background: linear-gradient(90deg, #0ea5e9 0%, #10b981 50%, #f59e0b 80%, #ef4444 100%);"></div>
+              <span class="text-rose-300">0 mV</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Map: GRN Polarity -->
+        <div class="panel rounded-xl p-3 flex flex-col">
+          <div class="flex items-center justify-between text-xs text-slate-400 pb-2 px-0.5">
+            <span class="font-semibold text-slate-200">Compiled GRN (Notum &minus; &beta;-Catenin)</span>
+            <span class="font-mono text-[11px]">Zero-eval() Hill</span>
+          </div>
+          <div class="relative h-[290px] rounded-lg overflow-hidden bg-[#04070e] border border-slate-800/80">
+            <canvas id="grnCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute bottom-2 left-2 bg-slate-950/85 border border-slate-700/70 rounded px-2 py-1 flex items-center gap-2 text-[10px] font-mono">
+              <span class="text-indigo-300">&beta;-Cat</span>
+              <div class="w-20 h-2 rounded-sm" style="background: linear-gradient(90deg, #6366f1 0%, #1e293b 50%, #ec4899 100%);"></div>
+              <span class="text-pink-300">Notum</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Live Telemetry Sparkline Chart -->
+      <div class="panel rounded-xl p-3 flex flex-col">
+        <div class="flex items-center justify-between text-xs text-slate-400 pb-2 px-1">
+          <span class="font-semibold text-slate-200">Live Closed-Loop Tracking Error (RMSE [mV]) &amp; Control Effort</span>
+          <div class="flex items-center gap-3 text-[11px] font-mono">
+            <span class="text-cyan-300">&mdash; RMSE (mV)</span>
+            <span class="text-amber-300">&mdash; Effort ||u||</span>
+          </div>
+        </div>
+        <div class="h-[155px] rounded-lg overflow-hidden bg-[#04070e] border border-slate-800/80">
+          <canvas id="chartCanvas" class="w-full h-full block"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Telemetry -->
+    <aside class="lg:col-span-3 flex flex-col gap-3.5">
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Controller Performance</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Vmem RMSE</div>
+            <div id="telRmse" class="text-sm font-mono font-semibold text-cyan-300 mt-0.5">0.0 mV</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Control ||u||</div>
+            <div id="telEffort" class="text-sm font-mono font-semibold text-amber-300 mt-0.5">0.00</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Mean Notum</div>
+            <div id="telNotum" class="text-sm font-mono font-semibold text-pink-300 mt-0.5">0.20</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Mean &beta;-Cat</div>
+            <div id="telBcat" class="text-sm font-mono font-semibold text-indigo-300 mt-0.5">0.20</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5 flex-1 flex flex-col gap-2">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Benchmark Telemetry</h2>
+        <div class="space-y-2 text-xs">
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Sim Time</span>
+            <span id="telTime" class="font-mono text-slate-200">0.00 s</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Active Mode</span>
+            <span id="telMode" class="font-mono text-cyan-300">Differentiable MPC</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Target Pattern</span>
+            <span id="telTarget" class="font-mono text-slate-200">A-P Dipole</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Anterior / Posterior V</span>
+            <span id="telAP" class="font-mono text-emerald-300">-25 / -65 mV</span>
+          </div>
+          <div class="flex justify-between py-1">
+            <span class="text-slate-400">Tumor Perturbed Cells</span>
+            <span id="telDistCells" class="font-mono text-rose-300">0</span>
+          </div>
+        </div>
+
+        <div class="mt-auto pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-slate-200">How to test:</strong> Switch between <span class="text-cyan-300">MPC</span>, <span class="text-emerald-300">PI</span>, and <span class="text-rose-300">Open-Loop</span>, then click <em>Inject Tumor Na+ Leak</em>. Watch closed-loop control actively cancel the depolarizing fault and lock the downstream Notum/&beta;-Catenin gene pattern to target.
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const vmemCanvas = document.getElementById("vmemCanvas");
+    const grnCanvas = document.getElementById("grnCanvas");
+    const chartCanvas = document.getElementById("chartCanvas");
+    const vCtx = vmemCanvas.getContext("2d");
+    const gCtx = grnCanvas.getContext("2d");
+    const cCtx = chartCanvas.getContext("2d");
+
+    let cells = [];
+    let edges = [];
+    let simTime = 0;
+    let paused = false;
+    let ctrlMode = "mpc";
+    let targetKind = "dipole";
+    let rmseHist = [];
+    let effortHist = [];
+    let disturbMarks = [];
+
+    const slGain = document.getElementById("slGain");
+    const slFeedback = document.getElementById("slFeedback");
+    const chkGJ = document.getElementById("chkGJ");
+    const chkDisturbActive = document.getElementById("chkDisturbActive");
+
+    function resizeAll() {
+      for (const [cv, ctx] of [[vmemCanvas, vCtx], [grnCanvas, gCtx], [chartCanvas, cCtx]]) {
+        const rect = cv.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        cv.width = Math.max(200, Math.floor(rect.width * dpr));
+        cv.height = Math.max(120, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+    }
+
+    function vmemColor(vm) {
+      const t = Math.max(0, Math.min(1, (vm + 80) / 80));
+      let r, g, b;
+      if (t < 0.5) {
+        const u = t / 0.5;
+        r = 14 + u * (16 - 14); g = 165 + u * (185 - 165); b = 233 + u * (129 - 233);
+      } else if (t < 0.8) {
+        const u = (t - 0.5) / 0.3;
+        r = 16 + u * (245 - 16); g = 185 + u * (158 - 185); b = 129 + u * (11 - 129);
+      } else {
+        const u = (t - 0.8) / 0.2;
+        r = 245 + u * (239 - 245); g = 158 + u * (68 - 158); b = 11 + u * (68 - 11);
+      }
+      return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+    }
+
+    function grnColor(diff) {
+      // diff = Notum - BetaCatenin in [-1.5, 1.5]
+      const t = Math.max(0, Math.min(1, (diff + 1.4) / 2.8));
+      let r, g, b;
+      if (t < 0.5) {
+        const u = t / 0.5;
+        r = 99 + u * (30 - 99); g = 102 + u * (41 - 102); b = 241 + u * (59 - 241);
+      } else {
+        const u = (t - 0.5) / 0.5;
+        r = 30 + u * (236 - 30); g = 41 + u * (72 - 41); b = 59 + u * (153 - 59);
+      }
+      return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+    }
+
+    function computeTargetVm(nx, ny, kind) {
+      if (kind === "dipole") return nx < 0 ? -24 : -66;
+      if (kind === "twohead") return Math.abs(nx) > 0.48 ? -22 : -66;
+      if (kind === "healthy") return -64;
+      // organoid ring
+      const r = Math.hypot(nx, ny);
+      return r > 0.58 ? -25 : -66;
+    }
+
+    function initTissue() {
+      cells = [];
+      edges = [];
+      simTime = 0;
+      rmseHist = [];
+      effortHist = [];
+      disturbMarks = [];
+
+      const rows = 9, cols = 10;
+      const spacing = 0.21;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          let x = (c - (cols - 1) / 2) * spacing + (r % 2 ? spacing * 0.5 : 0);
+          let y = (r - (rows - 1) / 2) * spacing * 0.866;
+          if (Math.hypot(x, y) > 0.96) continue;
+          cells.push({
+            nx: x, ny: y,
+            vm: -64 + (Math.random() - 0.5) * 4,
+            target: computeTargetVm(x, y, targetKind),
+            notum: 0.2,
+            bcat: 0.2,
+            uNa: 0,
+            uK: 0,
+            intErr: 0,
+            disturb: (x > -0.15 && x < 0.45 && y > -0.35 && y < 0.35) ? 6.5 : 1.0,
+          });
+        }
+      }
+
+      for (let i = 0; i < cells.length; i++) {
+        for (let j = i + 1; j < cells.length; j++) {
+          const d = Math.hypot(cells[j].nx - cells[i].nx, cells[j].ny - cells[i].ny);
+          if (d < spacing * 1.28) edges.push({ i, j, gj: 0.9 });
+        }
+      }
+    }
+
+    function updateTargets() {
+      for (const c of cells) c.target = computeTargetVm(c.nx, c.ny, targetKind);
+    }
+
+    function stepSim(dt) {
+      const n = cells.length;
+      const gain = parseFloat(slGain.value);
+      const fb = parseFloat(slFeedback.value);
+      const useGJ = chkGJ.checked;
+      const distOn = chkDisturbActive.checked;
+
+      // 1. Controller computes (uNa, uK) log-Dm interventions
+      let effSum = 0;
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        const err = c.target - c.vm; // mV
+        if (ctrlMode === "open") {
+          c.uNa *= 0.85;
+          c.uK *= 0.85;
+        } else if (ctrlMode === "pi") {
+          c.intErr = Math.max(-45, Math.min(45, c.intErr + err * dt));
+          const u = gain * (0.045 * err + 0.032 * c.intErr);
+          c.uNa = Math.max(-2.6, Math.min(2.6, u));
+          c.uK = Math.max(-2.6, Math.min(2.6, -0.75 * u));
+        } else {
+          // Differentiable Receding-Horizon MPC approximation:
+          // Analytical sensitivity dV/du + integral disturbance observer + effort regularization
+          c.intErr = Math.max(-55, Math.min(55, c.intErr + err * dt * 1.4));
+          const gradU = -0.085 * err - 0.055 * c.intErr + 0.14 * c.uNa;
+          c.uNa = Math.max(-2.8, Math.min(2.8, c.uNa - gain * 0.45 * gradU));
+          const gradK = 0.068 * err + 0.042 * c.intErr + 0.14 * c.uK;
+          c.uK = Math.max(-2.8, Math.min(2.8, c.uK - gain * 0.45 * gradK));
+        }
+        effSum += c.uNa * c.uNa + c.uK * c.uK;
+      }
+
+      // 2. Bioelectric PDE step (with GRN -> channel feedback + tumor disturbance + Harris GJ)
+      const dVm = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        const distMult = distOn ? c.disturb : 1.0;
+        const gNa = 0.09 * Math.exp(c.uNa) * distMult * (1 + fb * c.notum);
+        const gK = 0.85 * Math.exp(c.uK) * (1 + 0.65 * fb * c.bcat);
+        const vRest = (gNa * 45 + gK * (-74)) / (gNa + gK);
+        dVm[i] += 2.6 * (vRest - c.vm);
+      }
+
+      for (const ed of edges) {
+        const ci = cells[ed.i], cj = cells[ed.j];
+        const dv = cj.vm - ci.vm;
+        const gjInf = useGJ ? (0.12 + 0.88 / (1 + Math.exp((Math.abs(dv) - 20) / 5.5))) : 1.0;
+        ed.gj += (gjInf - ed.gj) * Math.min(1, dt * 4.0);
+        const flux = 0.95 * ed.gj * dv;
+        dVm[ed.i] += flux;
+        dVm[ed.j] -= flux;
+      }
+
+      for (let i = 0; i < n; i++) {
+        cells[i].vm = Math.max(-84, Math.min(12, cells[i].vm + dVm[i] * dt));
+      }
+
+      // 3. Compiled GRN step (Planarian Notum / Beta-Catenin Hill toggle + Vmem gating + GJ diff)
+      const dNotum = new Float64Array(n);
+      const dBcat = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        const sigDepol = 1 / (1 + Math.exp(-(c.vm + 45) / 9));
+        const sigHyper = 1 - sigDepol;
+        const repB = 0.25 / (0.25 + c.bcat * c.bcat);
+        const repN = 0.25 / (0.25 + c.notum * c.notum);
+        dNotum[i] = 1.15 * repB * sigDepol - 0.55 * c.notum;
+        dBcat[i] = 1.15 * repN * sigHyper - 0.55 * c.bcat;
+      }
+
+      for (const ed of edges) {
+        const ci = cells[ed.i], cj = cells[ed.j];
+        const fn = 0.22 * ed.gj * (cj.notum - ci.notum);
+        const fb_diff = 0.22 * ed.gj * (cj.bcat - ci.bcat);
+        dNotum[ed.i] += fn; dNotum[ed.j] -= fn;
+        dBcat[ed.i] += fb_diff; dBcat[ed.j] -= fb_diff;
+      }
+
+      let mseSum = 0, notumSum = 0, bcatSum = 0, antV = 0, antN = 0, postV = 0, postN = 0, distCount = 0;
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        c.notum = Math.max(0, Math.min(2.2, c.notum + dNotum[i] * dt));
+        c.bcat = Math.max(0, Math.min(2.2, c.bcat + dBcat[i] * dt));
+        const e = c.vm - c.target;
+        mseSum += e * e;
+        notumSum += c.notum;
+        bcatSum += c.bcat;
+        if (c.nx < 0) { antV += c.vm; antN++; } else { postV += c.vm; postN++; }
+        if (distOn && c.disturb > 1.5) distCount++;
+      }
+
+      simTime += dt;
+      const rmse = Math.sqrt(mseSum / n);
+      const effort = Math.sqrt(effSum / n);
+      rmseHist.push(rmse);
+      effortHist.push(effort);
+      if (rmseHist.length > 220) {
+        rmseHist.shift();
+        effortHist.shift();
+        disturbMarks = disturbMarks.map(m => m - 1).filter(m => m >= 0);
+      }
+
+      // Telemetry DOM
+      document.getElementById("telRmse").textContent = `${rmse.toFixed(1)} mV`;
+      document.getElementById("telEffort").textContent = effort.toFixed(2);
+      document.getElementById("telNotum").textContent = (notumSum / n).toFixed(2);
+      document.getElementById("telBcat").textContent = (bcatSum / n).toFixed(2);
+      document.getElementById("telTime").textContent = `${simTime.toFixed(2)} s`;
+      document.getElementById("telAP").textContent = `${(antV / Math.max(1, antN)).toFixed(0)} / ${(postV / Math.max(1, postN)).toFixed(0)} mV`;
+      document.getElementById("telDistCells").textContent = distCount;
+    }
+
+    function drawTissue(ctx, cv, mode) {
+      const rect = cv.parentElement.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const scale = Math.min(w, h) * 0.43;
+      const cx = w * 0.5, cy = h * 0.5;
+      const rad = scale * 0.095;
+      const distOn = chkDisturbActive.checked;
+
+      // Edges
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1;
+      for (const ed of edges) {
+        const a = cells[ed.i], b = cells[ed.j];
+        ctx.beginPath();
+        ctx.moveTo(cx + a.nx * scale, cy + a.ny * scale);
+        ctx.lineTo(cx + b.nx * scale, cy + b.ny * scale);
+        ctx.stroke();
+      }
+
+      // Cells
+      for (const c of cells) {
+        const px = cx + c.nx * scale;
+        const py = cy + c.ny * scale;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fillStyle = mode === "vmem" ? vmemColor(c.vm) : grnColor(c.notum - c.bcat);
+        ctx.fill();
+        if (mode === "vmem" && distOn && c.disturb > 1.5) {
+          ctx.strokeStyle = "rgba(251, 113, 133, 0.9)";
+          ctx.lineWidth = 2.0;
+        } else {
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.lineWidth = 1.2;
+        }
+        ctx.stroke();
+      }
+    }
+
+    function drawChart() {
+      const rect = chartCanvas.parentElement.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      cCtx.clearRect(0, 0, w, h);
+
+      // Horizontal grid lines
+      cCtx.strokeStyle = "rgba(51, 65, 85, 0.45)";
+      cCtx.lineWidth = 1;
+      cCtx.font = "10px ui-monospace, monospace";
+      cCtx.fillStyle = "#64748b";
+      for (let v = 0; v <= 30; v += 10) {
+        const y = h - 18 - (v / 35) * (h - 30);
+        cCtx.beginPath(); cCtx.moveTo(32, y); cCtx.lineTo(w - 10, y); cCtx.stroke();
+        cCtx.fillText(`${v}`, 6, y + 3);
+      }
+
+      if (rmseHist.length < 2) return;
+      const plotW = w - 42;
+      const dx = plotW / 219;
+
+      // Disturbance vertical markers
+      cCtx.strokeStyle = "rgba(244, 63, 94, 0.55)";
+      cCtx.setLineDash([3, 3]);
+      for (const m of disturbMarks) {
+        const x = 32 + m * dx;
+        cCtx.beginPath(); cCtx.moveTo(x, 10); cCtx.lineTo(x, h - 18); cCtx.stroke();
+      }
+      cCtx.setLineDash([]);
+
+      // RMSE curve
+      cCtx.beginPath();
+      for (let i = 0; i < rmseHist.length; i++) {
+        const x = 32 + i * dx;
+        const y = h - 18 - (Math.min(35, rmseHist[i]) / 35) * (h - 30);
+        if (i === 0) cCtx.moveTo(x, y); else cCtx.lineTo(x, y);
+      }
+      cCtx.strokeStyle = "#22d3ee";
+      cCtx.lineWidth = 2;
+      cCtx.stroke();
+
+      // Effort curve (scaled x10 to share axis)
+      cCtx.beginPath();
+      for (let i = 0; i < effortHist.length; i++) {
+        const x = 32 + i * dx;
+        const y = h - 18 - (Math.min(35, effortHist[i] * 8.0) / 35) * (h - 30);
+        if (i === 0) cCtx.moveTo(x, y); else cCtx.lineTo(x, y);
+      }
+      cCtx.strokeStyle = "#f59e0b";
+      cCtx.lineWidth = 1.6;
+      cCtx.stroke();
+    }
+
+    // Event handlers
+    const ctrlLabels = { mpc: "Differentiable MPC", pi: "PI Feedback", open: "Open-Loop" };
+    document.querySelectorAll(".ctrl-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".ctrl-btn").forEach(b => b.classList.remove("btn-active"));
+        btn.classList.add("btn-active");
+        ctrlMode = btn.dataset.ctrl;
+        document.getElementById("telMode").textContent = ctrlLabels[ctrlMode];
+      });
+    });
+
+    const tgtLabels = { dipole: "A-P Dipole", twohead: "Two-Headed", healthy: "Tumor Rescue", ring: "Organoid Ring" };
+    document.querySelectorAll(".tgt-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tgt-btn").forEach(b => b.classList.remove("btn-active"));
+        btn.classList.add("btn-active");
+        targetKind = btn.dataset.target;
+        document.getElementById("telTarget").textContent = tgtLabels[targetKind];
+        updateTargets();
+      });
+    });
+
+    document.getElementById("btnPause").addEventListener("click", (e) => {
+      paused = !paused;
+      e.target.textContent = paused ? "Resume" : "Pause";
+    });
+    document.getElementById("btnReset").addEventListener("click", () => initTissue());
+    document.getElementById("btnDisturb").addEventListener("click", () => {
+      chkDisturbActive.checked = true;
+      const rx = (Math.random() - 0.5) * 0.7;
+      const ry = (Math.random() - 0.5) * 0.7;
+      for (const c of cells) {
+        if (Math.hypot(c.nx - rx, c.ny - ry) < 0.36) {
+          c.disturb = 8.0;
+          c.vm = -14;
+        }
+      }
+      disturbMarks.push(rmseHist.length);
+    });
+
+    vmemCanvas.addEventListener("pointerdown", (e) => {
+      const rect = vmemCanvas.getBoundingClientRect();
+      const scale = Math.min(rect.width, rect.height) * 0.43;
+      const nx = (e.clientX - rect.left - rect.width * 0.5) / scale;
+      const ny = (e.clientY - rect.top - rect.height * 0.5) / scale;
+      chkDisturbActive.checked = true;
+      for (const c of cells) {
+        if (Math.hypot(c.nx - nx, c.ny - ny) < 0.32) {
+          c.disturb = 8.0;
+          c.vm = -12;
+        }
+      }
+      disturbMarks.push(rmseHist.length);
+    });
+
+    slGain.addEventListener("input", () => { document.getElementById("lblGain").textContent = `${parseFloat(slGain.value).toFixed(1)}×`; });
+    slFeedback.addEventListener("input", () => { document.getElementById("lblFeedback").textContent = parseFloat(slFeedback.value).toFixed(2); });
+    window.addEventListener("resize", () => { resizeAll(); });
+
+    function loop() {
+      if (!paused) stepSim(0.04);
+      drawTissue(vCtx, vmemCanvas, "vmem");
+      drawTissue(gCtx, grnCanvas, "grn");
+      drawChart();
+      requestAnimationFrame(loop);
+    }
+
+    resizeAll();
+    initTissue();
+    // Warm up 55 steps so the opening frame displays converged A-P Dipole + Notum/Beta-Catenin polarization
+    for (let k = 0; k < 55; k++) stepSim(0.04);
+    drawTissue(vCtx, vmemCanvas, "vmem");
+    drawTissue(gCtx, grnCanvas, "grn");
+    drawChart();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

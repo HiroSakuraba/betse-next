@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE-Next: Architecture Roadmap &amp; Animal Tissue Preset Data Spec</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Utilitarian · Technical Engineering Brief · Answer-first hero · Built -> Roadmap -> Verified Presets -> Preset Data Spec · Space Grotesk / Inter / JetBrains Mono · Crisp Gallery White + Cobalt/Amber · 0px radius · Single metric emphasis · Full-bleed Preset Data Spec band · Two inline SVG charts (scaling/convergence + species Vrest spectrum) */
+
+    :root {
+      --paper: #FFFFFF;
+      --band: #F4F6F8;
+      --ink: #0F172A;
+      --ink2: #334155;
+      --mute: #475569;
+      --hair: #CBD5E1;
+      --accent: #0284C7;
+      --accent-text: #0369A1;
+      --accent-2: #D97706;
+      --accent-2-text: #92400E;
+      --pad-x: clamp(24px, 10.4vw, 112px);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 68px var(--pad-x) 92px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 16.5px;
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+    }
+
+    .col-full { grid-column: 1 / -1; }
+    .col-main { grid-column: 1 / span 9; }
+    .col-left { grid-column: 1 / span 4; }
+    .col-right { grid-column: 5 / -1; }
+    .measure { max-width: 68ch; }
+
+    h1, h2, h3 {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      color: var(--ink);
+      margin: 0;
+      text-wrap: pretty;
+    }
+
+    h1 {
+      font-size: clamp(36px, 4.2vw, 52px);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      font-weight: 700;
+    }
+
+    h2 {
+      font-size: clamp(24px, 2.4vw, 31px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    h3 {
+      font-size: 18px;
+      line-height: 1.3;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    p {
+      margin: 0 0 16px;
+      color: var(--ink2);
+    }
+
+    .deck {
+      font-size: 19px;
+      line-height: 1.5;
+      color: var(--ink2);
+      margin-top: 16px;
+      max-width: 66ch;
+    }
+
+    .sec {
+      margin-top: 68px;
+      padding-top: 28px;
+      border-top: 1px solid var(--hair);
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13.5px;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13.5px;
+      color: var(--accent-text);
+      background: #F1F5F9;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    /* Hero emphasis split */
+    .hero-metric {
+      border-left: 2px solid var(--accent);
+      padding-left: 20px;
+      align-self: end;
+    }
+
+    .hero-num {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 56px;
+      line-height: 1.0;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: var(--accent-text);
+    }
+
+    .hero-note {
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--mute);
+      margin-top: 8px;
+    }
+
+    /* Open multi-column strip (0 cards) */
+    .strip-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 28px;
+      margin-top: 24px;
+    }
+
+    .strip-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px;
+      margin-top: 20px;
+    }
+
+    .strip-item {
+      border-top: 1px solid var(--hair);
+      padding-top: 14px;
+    }
+
+    /* Full-bleed band (max 1) */
+    .full-band {
+      margin-top: 68px;
+      margin-inline: calc(-1 * var(--pad-x));
+      padding: 52px var(--pad-x);
+      background: var(--band);
+      border-top: 1px solid var(--hair);
+      border-bottom: 1px solid var(--hair);
+    }
+
+    /* Open tables (max 3) */
+    .table-wrap {
+      margin-top: 20px;
+      overflow: visible;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14.5px;
+    }
+
+    th {
+      text-align: left;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--mute);
+      padding: 10px 12px 10px 0;
+      border-bottom: 2px solid var(--ink);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 12px 12px 12px 0;
+      border-bottom: 1px solid var(--hair);
+      vertical-align: top;
+      color: var(--ink2);
+    }
+
+    td.num, th.num {
+      text-align: right;
+      white-space: nowrap;
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 13.5px;
+    }
+
+    td strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* Figures & inline SVG charts */
+    figure {
+      margin: 28px 0 12px;
+      padding: 0;
+    }
+
+    .fig-title {
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+
+    figcaption {
+      font-size: 13px;
+      color: var(--mute);
+      margin-top: 8px;
+    }
+
+    svg { display: block; width: 100%; height: auto; }
+    svg .bar-group, svg .pt-group { transition: opacity 0.15s ease; }
+    svg:hover .bar-group:not(:hover), svg:hover .pt-group:not(:hover) { opacity: 0.45; }
+
+    /* Pull quote */
+    blockquote {
+      margin: 44px 0 0;
+      padding: 4px 0 4px 24px;
+      border-left: 3px solid var(--accent-2);
+      font-family: 'Space Grotesk', system-ui, sans-serif;
+      font-size: 24px;
+      line-height: 1.38;
+      color: var(--ink);
+      max-width: 52ch;
+    }
+
+    /* Clean lists */
+    ul.clean {
+      margin: 12px 0 0;
+      padding-left: 20px;
+      color: var(--ink2);
+    }
+
+    ul.clean li {
+      margin-bottom: 8px;
+    }
+
+    ul.clean li strong {
+      color: var(--ink);
+    }
+
+    a {
+      color: var(--accent-text);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    @media screen and (max-width: 860px) {
+      .col-main, .col-left, .col-right { grid-column: 1 / -1; }
+      .hero-metric { border-left: none; border-top: 2px solid var(--accent); padding-left: 0; padding-top: 16px; margin-top: 24px; }
+      .strip-3, .strip-2 { grid-template-columns: 1fr; }
+    }
+
+    @media screen and (max-width: 720px) {
+      .table-wrap { overflow-x: auto; }
+    }
+
+    @media print {
+      @page { size: A4; margin: 12mm 8mm; background: var(--paper, #fff); }
+      :root { --pad-x: 4mm; }
+      html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { margin: 0 !important; padding: 0 var(--pad-x) !important; }
+      *:not(.img-wrap) { overflow: visible !important; }
+      * { white-space: normal !important; }
+      section, .sec, .sec-s { margin-top: 32px !important; }
+      table { display: table !important; width: 100% !important; max-width: 100% !important; table-layout: auto !important; border-collapse: collapse; font-size: 12px; }
+      thead { display: table-header-group; }
+      tfoot { display: table-row-group; }
+      th, td { overflow-wrap: break-word; padding: 6px 8px !important; }
+      img, svg { max-width: 100% !important; max-height: 185mm; height: auto; }
+      pre, code { white-space: pre-wrap !important; overflow-wrap: break-word; }
+      tr, li, dt, dd, img, svg, figure, blockquote, pre, article, section > div > div, section > div:has(> h2:last-child, > h3:last-child) { break-inside: avoid; }
+      h1, h2, h3, h4, h5, h6, dt, :first-child:has(+ h2, + h3, + h4) { break-after: avoid; break-inside: avoid; }
+      p { orphans: 3; widows: 3; }
+      main > :last-child, section:last-child, ol:last-child, ul:last-child, li:last-child { margin-bottom: 0 !important; }
+      .strip-3, .strip-2 { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- Hero: Answer-First Utilitarian -->
+    <header class="grid">
+      <div class="col-main">
+        <h1>BETSE-Next Turns Bioelectric Tissue Simulation Into a Differentiable, Sparse-DEC Engine</h1>
+        <p class="deck">Milestones 1 and 2 replace BETSE's dense pseudoinverses, explicit-only stepping, and string-evaluated GRNs with a JAX-compiled solver validated to 10<sup>&minus;12</sup> parity—unlocking gradient-based inverse pattern design, 6 species presets, and a concrete roadmap to 3D morphogenesis.</p>
+      </div>
+      <div class="hero-metric" style="grid-column: 10 / -1;">
+        <div class="hero-num">8 / 8</div>
+        <div class="hero-note">Validation tests passing against BETSE's GHK, Na<sup>+</sup>/K<sup>+</sup>-ATPase, Harris GJ, and Nav1.2/Kv1.2/Kir2.1 equations, with 98% inverse-design dipole MSE reduction in 3.0 s on CPU.</div>
+      </div>
+    </header>
+
+    <!-- Section 1: What Milestones 1 & 2 Accomplished -->
+    <section class="sec">
+      <div class="grid">
+        <div class="col-left">
+          <h2>Milestones 1 and 2 Eliminated BETSE's Core Numerical Bottlenecks</h2>
+        </div>
+        <div class="col-right measure">
+          <p>Original <a href="https://github.com/betsee/betse" target="_blank" rel="noopener noreferrer">BETSE</a> computes 12 dense Moore–Penrose pseudoinverses (<code>np.linalg.pinv</code>) across its discrete exterior calculus (DEC) operators, runs zero sparse linear algebra, evaluates GRN strings with 13 <code>eval()</code> calls per step, and persists state via brittle Python pickles. Those choices create an <em>O</em>(<em>N</em><sup>3</sup>) setup wall and an <em>O</em>(<em>N</em><sup>2</sup>) memory ceiling past a few thousand cells.</p>
+          <p><code>betse_next</code> rebuilds the physics on <em>O</em>(<em>N</em> + <em>E</em>) edge-incidence arrays and matrix-free Conjugate Gradient (<code>jax.scipy.sparse.linalg.cg</code>) for extracellular-space (ECM) Poisson potentials. Because every kernel uses smooth Taylor stabilization near &alpha; = 0 and semi-implicit Euler gating, the entire multi-step PDE trajectory is end-to-end differentiable via <code>jax.value_and_grad</code>.</p>
+        </div>
+      </div>
+
+      <div class="strip-3">
+        <div class="strip-item">
+          <h3>Sparse DEC &amp; Matrix-Free ECM</h3>
+          <p>Gap-junction fluxes and ECM electrodiffusion use edge scatter-add rather than dense <code>M_sum_mems</code> matmuls. Extracellular potential &Phi;<sub>env</sub> solves &nabla;&middot;(&sigma;<sub>env</sub>&nabla;&Phi;<sub>env</sub>) = &minus;<em>I</em><sub>mem</sub> in <em>O</em>(<em>E</em>&middot;<em>k</em>) memory with Dirichlet bath grounding.</p>
+        </div>
+        <div class="strip-item">
+          <h3>Hodgkin–Huxley &amp; IMEX Stepping</h3>
+          <p>Exact BETSE kinetics for Nav1.2 (Hammil 1991), Kv1.2 (Sprunger 1996), and Kir2.1 (Makary 2005) integrate via semi-implicit Euler inside configurable IMEX sub-steps, stabilizing fast spikes without shrinking macro-step sampling.</p>
+        </div>
+        <div class="strip-item">
+          <h3>Modern Scientific Ergonomics</h3>
+          <p>Typed Pydantic v2 schemas replace the 1,055-line YAML monolith; Zarr v3 stores chunked arrays with JSON metadata; <code>BioelectricTissueEnv</code> exposes a standard Gymnasium API; and a zero-install Canvas viewer runs live perturbations at 60 FPS.</p>
+        </div>
+      </div>
+
+      <figure>
+        <div class="fig-title">Sparse JAX throughput stays nearly flat up to 1,289 cells while reverse-mode AD cuts dipole error by 98%</div>
+        <svg viewBox="0 0 700 390" role="img" aria-label="Dual panel chart showing betse_next throughput scaling across cell counts and inverse-design MSE convergence">
+          <!-- Left Panel: Throughput vs Cell Count -->
+          <text x="16" y="24" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="600" fill="#0F172A">CPU Throughput (400 steps, JAX JIT)</text>
+          <line x1="64" y1="54" x2="320" y2="54" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="64" y1="124" x2="320" y2="124" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="64" y1="194" x2="320" y2="194" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="64" y1="264" x2="320" y2="264" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="64" y1="334" x2="320" y2="334" stroke="#0F172A" stroke-width="1.2" />
+
+          <text x="56" y="59" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">1000</text>
+          <text x="56" y="129" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">750</text>
+          <text x="56" y="199" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">500</text>
+          <text x="56" y="269" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">250</text>
+          <text x="56" y="339" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">0</text>
+          <text x="14" y="195" transform="rotate(-90 14 195)" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#475569">Steps / second</text>
+
+          <g class="bar-group">
+            <title>115 cells (306 edges): 849 steps/s (471 ms for 400 steps)</title>
+            <rect x="86" y="96" width="52" height="238" fill="#0284C7" rx="2" />
+            <text x="112" y="88" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#0369A1">849</text>
+            <text x="112" y="354" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#334155">115 cells</text>
+          </g>
+          <g class="bar-group">
+            <title>466 cells (1,321 edges): 821 steps/s (487 ms for 400 steps)</title>
+            <rect x="166" y="104" width="52" height="230" fill="#0284C7" rx="2" />
+            <text x="192" y="96" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#0369A1">821</text>
+            <text x="192" y="354" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#334155">466 cells</text>
+          </g>
+          <g class="bar-group">
+            <title>1,289 cells (3,738 edges): 785 steps/s (510 ms for 400 steps)</title>
+            <rect x="246" y="114" width="52" height="220" fill="#0284C7" rx="2" />
+            <text x="272" y="106" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#0369A1">785</text>
+            <text x="272" y="354" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#334155">1,289 cells</text>
+          </g>
+
+          <!-- Divider -->
+          <line x1="352" y1="16" x2="352" y2="370" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="4 4" />
+
+          <!-- Right Panel: Inverse Design Optimization -->
+          <text x="376" y="24" font-family="Space Grotesk, sans-serif" font-size="15" font-weight="600" fill="#0F172A">Inverse-Design Dipole Loss (jax.grad)</text>
+          <line x1="428" y1="54" x2="684" y2="54" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="428" y1="147" x2="684" y2="147" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="428" y1="241" x2="684" y2="241" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="428" y1="334" x2="684" y2="334" stroke="#0F172A" stroke-width="1.2" />
+
+          <text x="420" y="59" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">900</text>
+          <text x="420" y="152" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">600</text>
+          <text x="420" y="246" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">300</text>
+          <text x="420" y="339" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">0</text>
+          <text x="374" y="195" transform="rotate(-90 374 195)" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#475569">MSE (mV²)</text>
+
+          <!-- Exponential decay curve from 909.88 to 17.68 across 30 Adam iterations -->
+          <path d="M 434 51 C 460 175, 495 275, 550 310 C 600 326, 640 328, 676 329" fill="none" stroke="#D97706" stroke-width="3" />
+          <g class="pt-group">
+            <title>Iter 1: 909.88 mV² initial MSE before gradient optimization</title>
+            <circle cx="434" cy="51" r="5" fill="#D97706" />
+            <text x="446" y="55" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#92400E">909.9 mV²</text>
+          </g>
+          <g class="pt-group">
+            <title>Iter 30: 17.68 mV² final MSE (left -24.5 mV vs -20 mV target; right -57.6 mV vs -60 mV target)</title>
+            <circle cx="676" cy="329" r="5" fill="#D97706" />
+            <text x="676" y="314" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#92400E">17.7 mV² (3.0 s)</text>
+          </g>
+          <text x="434" y="354" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#334155">Iter 1</text>
+          <text x="555" y="354" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#334155">Iter 15</text>
+          <text x="676" y="354" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#334155">Iter 30</text>
+        </svg>
+        <figcaption>Measured on sandbox CPU (JAX 0.10.2, float64). Inverse design optimizes 166 spatial Na<sup>+</sup>/K<sup>+</sup> permeabilities across 83 cells over 120 PDE steps.</figcaption>
+      </figure>
+    </section>
+
+    <!-- Section 2: Everything Worth Doing Next (Milestones 3-6) -->
+    <section class="sec">
+      <h2>Everything Worth Building Next: Milestones 3 Through 6</h2>
+      <p class="measure">With sparse DEC, Hodgkin–Huxley channels, ECM Poisson coupling, and autodiff validated, the remaining high-leverage work moves from 2D static electrophysiology into 3D morphogenesis, hardware-scale simulation, and experimental data assimilation.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Milestone</th>
+              <th>Engineering Scope</th>
+              <th>Scientific Unlock</th>
+              <th>Primary Bottleneck Solved</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>M3 · 2.5D &amp; 3D Tissue Geometry</strong></td>
+              <td>Extend <code>TissueMesh</code> to triangulated 2D manifolds embedded in &Ropf;<sup>3</sup> (organoids, blastulas, epithelia) and 3D Voronoi/tetrahedral meshes via dual face areas and 3D cotangent DEC weights.</td>
+              <td>Simulates realistic curved embryonic sheets, lumen-enclosing cysts, and volumetric tumors where curvature changes surface-to-volume ratios and transepithelial potentials.</td>
+              <td>BETSE is hard-coded to flat 2D Euclidean sheets; the <em>O</em>(<em>N</em> + <em>E</em>) edge-incidence kernel in <code>betse_next</code> already generalizes cleanly to 3D graphs.</td>
+            </tr>
+            <tr>
+              <td><strong>M4 · Active Morphogenesis &amp; Remeshing</strong></td>
+              <td>Couple <em>V</em><sub>mem</sub> and GRN morphogens to a 2D/2.5D active vertex model: tension-driven T1 neighbor swaps, voltage-gated mitosis, apoptosis, and wound-edge purse-string closure.</td>
+              <td>Closes the loop between bioelectric pattern formation and physical anatomical remodeling (regeneration, gastrulation, galvanotaxis).</td>
+              <td>Current deformation models assume fixed mesh topology; dynamic remeshing requires sparse-buffer compaction (or padded fixed-capacity arrays for XLA JIT).</td>
+            </tr>
+            <tr>
+              <td><strong>M5 · GPU Scaling, Surrogates &amp; Microscopy Fitting</strong></td>
+              <td>Add <code>jax.sharding</code> / CUDA &amp; WebGPU backends, train Graph Neural Network (GNN) or Fourier Neural Operator (FNO) surrogates on Zarr sweeps, and add a differentiable fluorescence forward model for DiBAC4(3) / BeRST1 dye videos.</td>
+              <td>Enables 100,000-cell organoid runs, 10,000&times; faster drug-cocktail screening, and direct gradient-based inference of hidden ion-channel parameters from live microscopy.</td>
+              <td>Bridges the gap between forward simulation and experimental lab data without hand-tuning hundreds of YAML parameters.</td>
+            </tr>
+            <tr>
+              <td><strong>M6 · Organelles, Calcium Waves &amp; Closed-Loop Control</strong></td>
+              <td>Add ER/mitochondrial Ca<sup>2+</sup> stores (IP<sub>3</sub>R, SERCA, PMCA), V-ATPase H<sup>+</sup> pumps + pH buffering, optogenetic channel models (ChR2/ArchT), and multi-agent / active-inference controllers over <code>BioelectricTissueEnv</code>.</td>
+              <td>Captures Ca<sup>2+</sup>–<em>V</em><sub>mem</sub> cross-talk, pH-driven bioelectric signaling, and real-time optogenetic steering of collective tissue memory.</td>
+              <td>Extends the 4-ion basic profile to full biochemical-bioelectric coupling while preserving smooth autodiff and stiff IMEX stability.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <blockquote>The highest-ROI research capability BETSE lacks is differentiable data assimilation: inferring hidden channel and gap-junction states directly from live voltage-dye microscopy via gradient descent.</blockquote>
+    </section>
+
+    <!-- Section 3: Verified Animal Tissue Presets -->
+    <section class="sec">
+      <h2>Six Verified Animal Presets Span Excitable Hyperpolarization to Tumor Depolarization</h2>
+      <p class="measure">Milestone 2 ships six validated organism and tissue presets in <code>betse_next.presets</code>, each serialized with provenance metadata and verifiable JSON round-trips. Running all six from neutral initial conditions reproduces the biological resting-potential hierarchy—from excitable mammalian sheets (&minus;75.5 mV) to depolarized neoplastic clusters (&minus;7.2 mV).</p>
+
+      <figure>
+        <div class="fig-title">Simulated resting potentials across the six Milestone 2 presets separate healthy tissues from depolarized cancer clusters by over 58 mV</div>
+        <svg viewBox="0 0 700 370" role="img" aria-label="Horizontal bar chart of verified resting potentials across six animal presets">
+          <!-- Vertical gridlines from -80 mV (x=250) to 0 mV (x=650): scale = 5 px per mV -->
+          <line x1="250" y1="36" x2="250" y2="322" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="350" y1="36" x2="350" y2="322" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="450" y1="36" x2="450" y2="322" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="550" y1="36" x2="550" y2="322" stroke="#E2E8F0" stroke-width="1" />
+          <line x1="650" y1="36" x2="650" y2="322" stroke="#0F172A" stroke-width="1.2" />
+
+          <text x="250" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">-80 mV</text>
+          <text x="350" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">-60 mV</text>
+          <text x="450" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">-40 mV</text>
+          <text x="550" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">-20 mV</text>
+          <text x="650" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#475569">0 mV</text>
+
+          <!-- Rows: 46 px spacing -->
+          <g class="bar-group">
+            <title>mammalian_excitable: -75.51 mV (Nav1.2 + Kv1.2 + Kir2.1 + ECM)</title>
+            <text x="236" y="64" text-anchor="end" font-family="Inter, sans-serif" font-size="14" font-weight="500" fill="#0F172A">Mammalian Excitable</text>
+            <rect x="272.5" y="48" width="377.5" height="24" fill="#0284C7" rx="2" />
+            <text x="266" y="64" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#0369A1"></text>
+            <text x="282" y="64" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#FFFFFF">-75.5 mV</text>
+          </g>
+
+          <g class="bar-group">
+            <title>planarian_blastema: -72.62 mV (Freshwater bath, Kir2.1, strong innexin GJs)</title>
+            <text x="236" y="110" text-anchor="end" font-family="Inter, sans-serif" font-size="14" font-weight="500" fill="#0F172A">Planarian Blastema</text>
+            <rect x="286.9" y="94" width="363.1" height="24" fill="#0284C7" rx="2" />
+            <text x="296" y="110" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#FFFFFF">-72.6 mV</text>
+          </g>
+
+          <g class="bar-group">
+            <title>xenopus_embryo: -71.50 mV (Amphibian Ringer's, Kir2.1 + low Nav1.2)</title>
+            <text x="236" y="156" text-anchor="end" font-family="Inter, sans-serif" font-size="14" font-weight="500" fill="#0F172A">Xenopus Embryo</text>
+            <rect x="292.5" y="140" width="357.5" height="24" fill="#0284C7" rx="2" />
+            <text x="302" y="156" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#FFFFFF">-71.5 mV</text>
+          </g>
+
+          <g class="bar-group">
+            <title>axolotl_blastema: -66.88 mV (Harris 1983 voltage-gated GJs)</title>
+            <text x="236" y="202" text-anchor="end" font-family="Inter, sans-serif" font-size="14" font-weight="500" fill="#0F172A">Axolotl Blastema</text>
+            <rect x="315.6" y="186" width="334.4" height="24" fill="#0284C7" rx="2" />
+            <text x="325" y="202" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#FFFFFF">-66.9 mV</text>
+          </g>
+
+          <g class="bar-group">
+            <title>mammalian_epithelium: -66.07 mV (37 C non-excitable epithelial monolayer + ECM)</title>
+            <text x="236" y="248" text-anchor="end" font-family="Inter, sans-serif" font-size="14" font-weight="500" fill="#0F172A">Mammalian Epithelium</text>
+            <rect x="319.6" y="232" width="330.4" height="24" fill="#0284C7" rx="2" />
+            <text x="329" y="248" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#FFFFFF">-66.1 mV</text>
+          </g>
+
+          <g class="bar-group">
+            <title>cancer_depolarized: -7.21 mV (High Na+ leak, reduced Kir2.1, downregulated GJs)</title>
+            <text x="236" y="294" text-anchor="end" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#92400E">Cancer Depolarized</text>
+            <rect x="613.9" y="278" width="36.1" height="24" fill="#D97706" rx="2" />
+            <text x="605" y="294" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#92400E">-7.2 mV</text>
+          </g>
+        </svg>
+        <figcaption>Mean resting V<sub>mem</sub> after 1.0 s simulated relaxation on an 8&times;8 Voronoi tissue (verified via <code>pytest</code>).</figcaption>
+      </figure>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Preset ID</th>
+              <th>Organism / System</th>
+              <th class="num">Temp (K)</th>
+              <th>Key Expressed Channels &amp; Coupling</th>
+              <th class="num">Verified V<sub>rest</sub></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>xenopus_embryo</code></td>
+              <td><em>Xenopus laevis</em> ectoderm</td>
+              <td class="num">295</td>
+              <td>Kir2.1, low Nav1.2, Cx43/Cx38 GJs, GRN</td>
+              <td class="num">&minus;71.50 mV</td>
+            </tr>
+            <tr>
+              <td><code>planarian_blastema</code></td>
+              <td><em>Dugesia japonica</em> blastema</td>
+              <td class="num">293</td>
+              <td>Kir2.1, strong innexin GJs, freshwater bath</td>
+              <td class="num">&minus;72.62 mV</td>
+            </tr>
+            <tr>
+              <td><code>axolotl_blastema</code></td>
+              <td><em>Ambystoma mexicanum</em> limb</td>
+              <td class="num">293</td>
+              <td>Harris (1983) voltage-gated GJs, Kir2.1</td>
+              <td class="num">&minus;66.88 mV</td>
+            </tr>
+            <tr>
+              <td><code>mammalian_epithelium</code></td>
+              <td>Human / mouse epithelium</td>
+              <td class="num">310</td>
+              <td>K<sup>+</sup>/Na<sup>+</sup> leak, Kir2.1, Cx43, ECM CG</td>
+              <td class="num">&minus;66.07 mV</td>
+            </tr>
+            <tr>
+              <td><code>mammalian_excitable</code></td>
+              <td>Rat / human excitable sheet</td>
+              <td class="num">310</td>
+              <td>Nav1.2 + Kv1.2 + Kir2.1, IMEX 4&times; substeps, ECM</td>
+              <td class="num">&minus;75.51 mV</td>
+            </tr>
+            <tr>
+              <td><code>cancer_depolarized</code></td>
+              <td>Neoplastic epithelial patch</td>
+              <td class="num">310</td>
+              <td>6.5&times; Na<sup>+</sup> leak, low pump, 0.2&times; GJ area, ECM</td>
+              <td class="num">&minus;7.21 mV</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 4 (Full-Bleed Band): Data Required for New Animal/Cell Presets -->
+    <section class="full-band">
+      <h2>Exact Data Required to Build Any New Animal Tissue or Cell Preset</h2>
+      <p class="measure">Adding a new species, organ, or cell line to <code>betse_next</code> does not require changing solver code—only populating an <code>AnimalPresetMetadata</code> JSON file. Below is the exact data checklist, split into the six mandatory inputs that define a physically valid baseline and the five optional datasets that unlock full excitable or morphogenetic fidelity.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Data Category</th>
+              <th>Exact Parameters &amp; Units</th>
+              <th>Priority</th>
+              <th>Where to Source / Measure</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Bath &amp; Cytosol Ion Profile</strong></td>
+              <td>Extracellular &amp; intracellular [Na<sup>+</sup>], [K<sup>+</sup>], [Cl<sup>&minus;</sup>], [Ca<sup>2+</sup>], [P<sup>&minus;</sup>] (mM), temperature <em>T</em> (K).</td>
+              <td><strong>Required</strong></td>
+              <td>Species Ringer's / culture medium recipe (e.g., Holtfreter's, DMEM, artificial seawater) + ion-selective electrodes or literature tables.</td>
+            </tr>
+            <tr>
+              <td><strong>2. Cell &amp; Tissue Geometry</strong></td>
+              <td>Mean cell radius <em>r</em> (&mu;m), sheet thickness <em>h</em> (&mu;m), specific capacitance <em>C</em><sub>m</sub> (F/m<sup>2</sup>, typically 0.01–0.022), packing density / lattice disorder.</td>
+              <td><strong>Required</strong></td>
+              <td>Confocal membrane staining (e.g., phalloidin / WGA) + whole-cell patch-clamp capacitance.</td>
+            </tr>
+            <tr>
+              <td><strong>3. Baseline Leak Permeabilities</strong></td>
+              <td>Resting membrane diffusion constants <em>D</em><sub>m,Na</sub>, <em>D</em><sub>m,K</sub>, <em>D</em><sub>m,Cl</sub> (m<sup>2</sup>/s) or relative Goldman permeability ratios <em>P</em><sub>Na</sub>:<em>P</em><sub>K</sub>:<em>P</em><sub>Cl</sub>.</td>
+              <td><strong>Required</strong></td>
+              <td>Whole-cell input resistance <em>R</em><sub>in</sub> and ion-substitution reversal potential shifts (or fit automatically via <code>jax.grad</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>4. Active Pump &amp; Energy State</strong></td>
+              <td>Na<sup>+</sup>/K<sup>+</sup>-ATPase density &alpha;<sub>NaK</sub> (mol/m<sup>2</sup>&middot;s), [ATP], [ADP], [P<sub>i</sub>] (mM); optional V-ATPase / H<sup>+</sup>-K<sup>+</sup>-ATPase rates.</td>
+              <td><strong>Required</strong></td>
+              <td>Ouabain-sensitive pump current measurements or metabolic assay; BETSE defaults work as starting priors.</td>
+            </tr>
+            <tr>
+              <td><strong>5. Gap-Junction Coupling</strong></td>
+              <td>Connexin / innexin isoform (e.g., Cx43, Cx26, Inx), fractional GJ area <code>gj_surface</code>, half-closure voltage <em>V</em><sub>thresh</sub> (mV), minimum conductance <em>g</em><sub>min</sub>.</td>
+              <td><strong>Required</strong></td>
+              <td>Dual whole-cell patch clamp (transjunctional <em>G</em><sub>j</sub>–<em>V</em><sub>j</sub> curve) or FRAP / Lucifer Yellow dye-transfer decay length.</td>
+            </tr>
+            <tr>
+              <td><strong>6. Resting Validation Targets</strong></td>
+              <td>Measured resting <em>V</em><sub>mem</sub> range (mV) and space constant &lambda; (&mu;m) under control and blocker (e.g., Ba<sup>2+</sup>, octanol) conditions.</td>
+              <td><strong>Required</strong></td>
+              <td>Sharp microelectrode / patch-clamp recordings or calibrated voltage-dye (DiBAC4(3) / BeRST1) measurements.</td>
+            </tr>
+            <tr>
+              <td><strong>7. Expressed VG Channels</strong></td>
+              <td>Isoform list (Nav1.2/1.3, Kv1.2/1.3, Kir2.1, Cav1.2, HCN2), peak conductance density (S/m<sup>2</sup> or peak <em>D</em><sub>m</sub>), and <em>V</em><sub>1/2</sub> / slope parameters.</td>
+              <td>Optional (Excitable / Bistable)</td>
+              <td>Single-cell RNA-seq expression ratios + <a href="https://channelpedia.epfl.ch/" target="_blank" rel="noopener noreferrer">Channelpedia</a> / ModelDB Hodgkin–Huxley fits.</td>
+            </tr>
+            <tr>
+              <td><strong>8. ECM &amp; Spatial Mask</strong></td>
+              <td>Interstitial volume ratio, tortuosity, porosity, plus an optional 2D tissue silhouette or regional mask (e.g., anterior vs. posterior zone).</td>
+              <td>Optional (Organ / Wound)</td>
+              <td>Histology / EM extracellular space fraction + segmented microscopy mask.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="strip-2">
+        <div class="strip-item">
+          <h3>Shortcut When Leak Rates Are Unknown</h3>
+          <p>Experimental papers rarely report raw <em>D</em><sub>m</sub> in m<sup>2</sup>/s. Because <code>betse_next</code> is differentiable, you only need the bath concentrations, cell size, and measured resting <em>V</em><sub>mem</sub> + input resistance—<code>optimize_bioelectric_pattern</code> can fit the missing <em>D</em><sub>m</sub> and GJ conductances automatically in seconds.</p>
+        </div>
+        <div class="strip-item">
+          <h3>Drop-In Preset Workflow</h3>
+          <p>Save any custom species config via <code>save_preset_json(meta, "my_tissue.json")</code> and reload it with <code>load_preset_json</code>. Each file bundles the Pydantic-validated physics parameters alongside species provenance and expected <em>V</em><sub>rest</sub> bounds for automated regression testing.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sources -->
+    <section class="sec">
+      <h2>References</h2>
+      <ul class="clean">
+        <li>Pietak, A. &amp; Levin, M. (2016). Exploring instructive physiological signaling with the bioelectric tissue simulation engine (BETSE). <em>Frontiers in Bioengineering and Biotechnology</em>. <a href="https://github.com/betsee/betse" target="_blank" rel="noopener noreferrer">github.com/betsee/betse</a></li>
+        <li>Harris, A. L., Spray, D. C., &amp; Bennett, M. V. L. (1983). Control of intercellular communication by voltage dependence of gap junctional conductance. <em>Journal of Neuroscience</em>, 3(1), 79–100.</li>
+        <li>Hamill, O. P., Huguenard, J. R., &amp; Prince, D. A. (1991). Patch-clamp studies of voltage-gated currents in identified neurons of the rat cerebral cortex (Nav1.2). <em>Cerebral Cortex</em>, 1(1), 48–61.</li>
+        <li>Sprunger, L. K., Stewig, N. J., &amp; O'Grady, S. M. (1996). Effects of charybdotoxin on K<sup>+</sup> channel (Kv1.2) deactivation and inactivation kinetics. <em>European Journal of Pharmacology</em>, 314, 357–364.</li>
+        <li>Makary, S. M. et al. (2005). A difference in inward rectification and polyamine block and permeation between the Kir2.1 and Kir3.1/Kir3.4 K<sup>+</sup> channels. <em>Journal of Physiology</em>, 568, 749–766.</li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

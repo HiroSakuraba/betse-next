@@ -1,0 +1,1478 @@
+{
+  "m1_it": {
+    "preset_id": "m1_it",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex IT neuron family (n=254)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -71.29,
+      -63.29
+    ],
+    "key_channels": [
+      "Scn1a=7.3",
+      "Kcnc1=5.2",
+      "Kcnb1=6.9",
+      "Hcn1=0.0",
+      "Atp1a1=8.7"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-67.29 mV, Rin=132.6 MOhm, tau=12.5 ms, AP_width=1.60 ms, Sag=1.06.",
+    "config": {
+      "name": "m1_it",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.2568359375000002e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.3579764705882353e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.3708333333333332e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.6971777777777778e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 1.2e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 7.56661337432071e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_et": {
+    "preset_id": "m1_et",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex ET neuron family (n=49)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -68.28,
+      -60.28
+    ],
+    "key_channels": [
+      "Scn1a=9.1",
+      "Kcnc1=0.0",
+      "Kcnb1=7.5",
+      "Hcn1=6.4",
+      "Atp1a1=7.7"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-64.28 mV, Rin=79.6 MOhm, tau=16.6 ms, AP_width=1.28 ms, Sag=1.25.",
+    "config": {
+      "name": "m1_et",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.4810546875000002e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.524141176470588e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.526388888888889e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.8294222222222223e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 1.2e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 9.5e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_ct": {
+    "preset_id": "m1_ct",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex CT neuron family (n=105)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -68.86,
+      -60.86
+    ],
+    "key_channels": [
+      "Scn1a=3.3",
+      "Kcnc1=1.0",
+      "Kcnb1=5.2",
+      "Hcn1=0.0",
+      "Atp1a1=8.6"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-64.86 mV, Rin=208.0 MOhm, tau=10.4 ms, AP_width=1.52 ms, Sag=1.09.",
+    "config": {
+      "name": "m1_ct",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.4650390625000002e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.5245647058823527e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.414722222222222e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.2828444444444445e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 1.2e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 6.042251992663188e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_np": {
+    "preset_id": "m1_np",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex NP neuron family (n=5)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -62.95,
+      -54.95
+    ],
+    "key_channels": [
+      "Scn1a=6.9",
+      "Kcnc1=0.0",
+      "Kcnb1=7.2",
+      "Hcn1=5.5",
+      "Atp1a1=6.4"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-58.95 mV, Rin=337.4 MOhm, tau=15.1 ms, AP_width=1.36 ms, Sag=1.12.",
+    "config": {
+      "name": "m1_np",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.8974609375e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.7666823529411764e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.7497222222222216e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.7621999999999998e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 1.2e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 4.743891975998317e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_pvalb": {
+    "preset_id": "m1_pvalb",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex Pvalb neuron family (n=289)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -67.83,
+      -59.83
+    ],
+    "key_channels": [
+      "Scn1a=9.7",
+      "Kcnc1=9.4",
+      "Kcnb1=2.0",
+      "Hcn1=7.4",
+      "Atp1a1=1.6"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-63.83 mV, Rin=167.3 MOhm, tau=8.7 ms, AP_width=0.60 ms, Sag=1.06.",
+    "config": {
+      "name": "m1_pvalb",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.5931640625e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.6802823529411764e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.7049999999999997e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 2.3063333333333333e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 8e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 6.736246701734657e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_sst": {
+    "preset_id": "m1_sst",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex Sst neuron family (n=272)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -62.64,
+      -54.64
+    ],
+    "key_channels": [
+      "Scn1a=8.1",
+      "Kcnc1=6.8",
+      "Kcnb1=4.8",
+      "Hcn1=3.8",
+      "Atp1a1=7.4"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-58.64 mV, Rin=260.8 MOhm, tau=17.8 ms, AP_width=0.92 ms, Sag=1.15.",
+    "config": {
+      "name": "m1_sst",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.8173828125e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.5941647058823528e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.2594444444444444e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.668822222222222e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 3e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 5.396396275080009e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_vip": {
+    "preset_id": "m1_vip",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex Vip neuron family (n=153)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -62.08,
+      -54.08
+    ],
+    "key_channels": [
+      "Scn1a=7.7",
+      "Kcnc1=6.9",
+      "Kcnb1=1.0",
+      "Hcn1=1.0",
+      "Atp1a1=2.0"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-58.08 mV, Rin=383.1 MOhm, tau=10.9 ms, AP_width=1.00 ms, Sag=1.05.",
+    "config": {
+      "name": "m1_vip",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.8333984374999997e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.558870588235294e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.2883333333333333e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.688377777777778e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 1.2e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 4.5e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_lamp5": {
+    "preset_id": "m1_lamp5",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex Lamp5 neuron family (n=91)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -64.64,
+      -56.64
+    ],
+    "key_channels": [
+      "Scn1a=7.9",
+      "Kcnc1=7.6",
+      "Kcnb1=2.3",
+      "Hcn1=6.2",
+      "Atp1a1=6.3"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-60.64 mV, Rin=239.5 MOhm, tau=8.6 ms, AP_width=1.28 ms, Sag=1.08.",
+    "config": {
+      "name": "m1_lamp5",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          1.6732421875000002e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.5237176470588234e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.2950000000000002e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.8614444444444445e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 3e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 5.631415093482744e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  },
+  "m1_sncg": {
+    "preset_id": "m1_sncg",
+    "species": "Mus musculus (Scala et al. Nature 2021 M1 Patch-seq)",
+    "tissue_type": "Primary motor cortex Sncg neuron family (n=13)",
+    "temperature_K": 307.15,
+    "expected_vrest_mV": [
+      -59.18,
+      -51.18
+    ],
+    "key_channels": [
+      "Scn1a=7.9",
+      "Kcnc1=7.5",
+      "Kcnb1=4.4",
+      "Hcn1=0.0",
+      "Atp1a1=7.6"
+    ],
+    "notes": "Empirically calibrated to Scala et al. M1 Patch-seq median: Vrest=-55.18 mV, Rin=341.3 MOhm, tau=21.7 ms, AP_width=0.96 ms, Sag=1.10.",
+    "config": {
+      "name": "m1_sncg",
+      "constants": {
+        "F": 96485.33212,
+        "R": 8.314462618,
+        "T": 307.15,
+        "cm": 0.012,
+        "tm": 7.5e-09
+      },
+      "ions": {
+        "names": [
+          "Na",
+          "K",
+          "Cl",
+          "P"
+        ],
+        "valences": [
+          1.0,
+          1.0,
+          -1.0,
+          -1.0
+        ],
+        "c_cell_init": [
+          10.0,
+          138.0,
+          8.0,
+          140.0
+        ],
+        "c_env_init": [
+          145.0,
+          3.5,
+          140.0,
+          8.5
+        ],
+        "Dm": [
+          2.0576171875e-18,
+          1e-17,
+          1.5e-18,
+          0.0
+        ],
+        "D_gj": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          0.0
+        ],
+        "mobile_mask": [
+          true,
+          true,
+          true,
+          false
+        ]
+      },
+      "pump": {
+        "enabled": true,
+        "alpha_NaK": 1.6252235294117646e-07,
+        "deltaGATP": -54000.0,
+        "cATP": 1.5,
+        "cADP": 0.15,
+        "cPi": 0.5,
+        "KmNK_Na": 12.0,
+        "KmNK_K": 0.2,
+        "KmNK_ATP": 0.5
+      },
+      "channels": {
+        "enable_nav1p2": true,
+        "nav1p2_max_Dm": 2.488055555555556e-17,
+        "enable_kv1p2": true,
+        "kv1p2_max_Dm": 1.8294222222222223e-17,
+        "enable_kir2p1": true,
+        "kir2p1_max_Dm": 2e-18
+      },
+      "ecm": {
+        "enabled": true,
+        "vol_ratio": 2.5,
+        "porosity": 0.25,
+        "tortuosity": 0.5,
+        "D_env": [
+          1.33e-09,
+          1.96e-09,
+          2.03e-09,
+          1e-11
+        ],
+        "bath_relax_rate": 0.5
+      },
+      "gj": {
+        "enabled": true,
+        "voltage_sensitive": true,
+        "gj_surface": 1.2e-08,
+        "gj_len": 2.6e-08,
+        "gj_vthresh": 15.0,
+        "gj_min": 0.1,
+        "lamb": 0.0013,
+        "A1": 0.077,
+        "A2": 0.14
+      },
+      "grn": {
+        "enabled": false,
+        "k_prod": 0.08,
+        "k_deg": 0.04,
+        "K_half": 0.5,
+        "hill_n": 2.0,
+        "v_half_mV": -35.0,
+        "v_slope_mV": 10.0,
+        "D_morph_gj": 1e-10
+      },
+      "morphogenesis": {
+        "enabled": false,
+        "k_spring": 2.0,
+        "k_repulsion": 4.0,
+        "k_adhesion": 0.25,
+        "mobility": 0.08,
+        "mech_substeps": 8,
+        "vmem_swelling_gain": 0.22,
+        "vmem_ref_mV": -45.0,
+        "galvanotaxis_mobility": 0.15,
+        "piezo_enabled": true,
+        "piezo_max_dm_scale": 6.0,
+        "piezo_strain_half": 0.12,
+        "piezo_strain_slope": 0.06,
+        "mitosis_enabled": true,
+        "mitosis_vmem_thresh_mV": -35.0,
+        "mitosis_area_ratio": 1.05,
+        "max_divisions_per_epoch": 4,
+        "max_cells": 600,
+        "gj_new_edge_init": 0.5
+      },
+      "tissue": {
+        "nx": 12,
+        "ny": 12,
+        "cell_radius": 4.7169127356895295e-06,
+        "cell_height": 1e-05,
+        "lattice": "hex",
+        "jitter": 0.15,
+        "circular_clip": true,
+        "seed": 42
+      },
+      "solver": {
+        "dt": 0.002,
+        "substeps": 4,
+        "total_time": 1.0,
+        "sample_every": 10,
+        "use_imex_gj": true,
+        "clamp_c_min": 1e-09
+      }
+    }
+  }
+}

@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE-Next · Heterogeneous Neuro-Glial Syncytium &amp; ECM Viewer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { background: #070b14; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .panel { background: rgba(15, 23, 42, 0.86); border: 1px solid rgba(51, 65, 85, 0.72); }
+    .btn-active { background: rgba(14, 116, 144, 0.45); border-color: #22d3ee; color: #ecfeff; }
+    .btn-ko-on { background: rgba(225, 29, 72, 0.35); border-color: #fb7185; color: #ffe4e6; }
+    input[type="range"] { accent-color: #22d3ee; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="px-5 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 bg-slate-950/90">
+    <div class="flex items-center gap-3">
+      <div class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+      <div>
+        <h1 class="text-base font-semibold tracking-tight text-slate-100">
+          BETSE-Next <span class="text-cyan-400">Heterogeneous Multi-Cell-Type Neuro-Glial &amp; ECM Viewer</span>
+        </h1>
+        <p class="text-xs text-slate-400">
+          Scala et al. M1 Patch-seq Neurons (IT / Pvalb) + Cx43/Kir4.1 Astrocytes + OPCs · Homotypic GJs · Shared Extracellular [K+]o Siphoning
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnPause" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 transition">Pause</button>
+      <button id="btnReset" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">Reset</button>
+      <button id="btnBurst" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/60 text-amber-200 transition">Fire Cortical Burst</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Layout -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1640px] w-full mx-auto">
+    <!-- Left Controls -->
+    <aside class="lg:col-span-3 flex flex-col gap-3.5">
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Heterogeneous Tissue Preset</h2>
+        <div class="flex flex-col gap-1.5">
+          <button data-preset="neuroglial" class="preset-btn btn-active text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-700/80 transition">
+            M1 Cortical Neuro-Glial Syncytium
+          </button>
+          <button data-preset="tumor" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Tumor Island in Mammalian Epithelium
+          </button>
+          <button data-preset="ko_lab" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Glial Spatial-Buffering KO Stress Test
+          </button>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Genetic &amp; Channel Knockouts</h2>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btnKirKO" class="px-2.5 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Kir4.1 KO: OFF
+          </button>
+          <button id="btnCx43KO" class="px-2.5 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Cx43 KO: OFF
+          </button>
+        </div>
+        <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+          Knock out astrocytic <span class="text-cyan-300">Kir4.1</span> uptake or <span class="text-emerald-300">Cx43</span> syncytial coupling, then click <em>Fire Cortical Burst</em> to watch extracellular [K<sup>+</sup>]<sub>o</sub> accumulate.
+        </p>
+      </section>
+
+      <section class="panel rounded-xl p-3.5 flex flex-col gap-2.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Visualization Layers</h2>
+        <div class="flex flex-col gap-2 text-xs text-slate-300">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkECM" type="checkbox" checked class="accent-cyan-400" />
+            <span>Extracellular [K<sup>+</sup>]<sub>o</sub> Halo Field</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkGJ" type="checkbox" checked class="accent-cyan-400" />
+            <span>Homotypic GJ Networks (Cx43 &amp; Cx36)</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkBadges" type="checkbox" checked class="accent-cyan-400" />
+            <span>Cell-Type Shape &amp; Ring Markers</span>
+          </label>
+        </div>
+
+        <div class="pt-2 border-t border-slate-800 space-y-1.5 text-[11px]">
+          <div class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">Cell-Type Legend</div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full border-2 border-amber-300 inline-block"></span><span>m1_it (Pyramidal E, &minus;68 mV)</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full border-2 border-fuchsia-400 inline-block"></span><span>m1_pvalb (Interneuron I, Cx36)</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rotate-45 border-2 border-cyan-300 inline-block"></span><span>mouse_astrocyte (Kir4.1 + Cx43, &minus;85 mV)</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm border-2 border-emerald-300 inline-block"></span><span>mouse_opc_progenitor (Uncoupled)</span></div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Dual-Layer Tissue Canvas -->
+    <section class="lg:col-span-6 panel rounded-xl p-3 flex flex-col">
+      <div class="flex items-center justify-between text-xs text-slate-400 pb-2 px-1">
+        <div class="font-mono">
+          t = <span id="statTime" class="text-slate-200">0.00</span> s ·
+          Cells: <span id="statCells" class="text-cyan-300">0</span> ·
+          Peak [K<sup>+</sup>]<sub>o</sub>: <span id="statMaxK" class="text-rose-300">3.30 mM</span>
+        </div>
+        <div>Click/drag any cell to inject depolarizing burst</div>
+      </div>
+
+      <div class="relative flex-1 min-h-[465px] rounded-lg overflow-hidden bg-[#04070e] border border-slate-800/80">
+        <canvas id="tissueCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+        <!-- Colorbars -->
+        <div class="absolute bottom-3 left-3 bg-slate-950/88 border border-slate-700/70 rounded-lg px-3 py-1.5 flex items-center gap-3 text-[10px] font-mono">
+          <div class="flex items-center gap-1.5">
+            <span class="text-sky-300">-95</span>
+            <div class="w-24 h-2.5 rounded-sm" style="background: linear-gradient(90deg, #1d4ed8 0%, #0ea5e9 30%, #10b981 58%, #f59e0b 82%, #ef4444 100%);"></div>
+            <span class="text-rose-300">0 mV</span>
+          </div>
+          <span class="text-slate-600">|</span>
+          <div class="flex items-center gap-1.5">
+            <span class="text-emerald-300">Cx43</span>
+            <span class="w-4 h-0.5 bg-cyan-400 inline-block"></span>
+            <span class="text-fuchsia-300">Cx36</span>
+            <span class="w-4 h-0.5 bg-fuchsia-400 inline-block"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Per-Cell-Type Telemetry -->
+    <aside class="lg:col-span-3 flex flex-col gap-3.5">
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Shared ECM Telemetry</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Mean [K+]o</div>
+            <div id="telMeanK" class="text-sm font-mono font-semibold text-cyan-300 mt-0.5">3.30 mM</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Peak [K+]o</div>
+            <div id="telPeakK" class="text-sm font-mono font-semibold text-rose-300 mt-0.5">3.30 mM</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5 flex-1 flex flex-col gap-2.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Per-Cell-Type Vmem &amp; [K+]o</h2>
+        <div id="typeTable" class="space-y-2 text-xs font-mono"></div>
+
+        <div class="mt-auto pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-slate-200">Homotypic Coupling Rule:</strong> Astrocytes couple via <span class="text-cyan-300">Cx43</span> only to astrocytes; Pvalb interneurons couple via <span class="text-fuchsia-300">Cx36</span> only to interneurons; neurons and astrocytes share only the extracellular space (<span class="text-amber-300">[K<sup>+</sup>]<sub>o</sub></span> &amp; &Phi;<sub>env</sub>).
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("tissueCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let cells = [];
+    let edges = [];
+    let simTime = 0;
+    let paused = false;
+    let currentPreset = "neuroglial";
+    let kirKO = false;
+    let cx43KO = false;
+    let pointerDown = false;
+
+    const TYPE_SPECS = {
+      m1_it: { label: "m1_it (Pyramidal)", vRest: -68.1, ring: "#fcd34d", shape: "circle", gjClass: "neuron", gK: 0.9, kir: 0.15, pump: 1.0 },
+      m1_pvalb: { label: "m1_pvalb (Fast-Spiking)", vRest: -64.4, ring: "#e879f9", shape: "circle", gjClass: "pvalb", gK: 0.85, kir: 0.12, pump: 1.0 },
+      mouse_astrocyte: { label: "mouse_astrocyte (Cx43)", vRest: -84.1, ring: "#22d3ee", shape: "diamond", gjClass: "astro", gK: 1.4, kir: 1.6, pump: 1.6 },
+      mouse_opc_progenitor: { label: "mouse_opc_progenitor", vRest: -88.8, ring: "#6ee7b7", shape: "square", gjClass: "opc", gK: 0.8, kir: 0.2, pump: 0.7 },
+      mammalian_epithelium: { label: "mammalian_epithelium", vRest: -71.9, ring: "#38bdf8", shape: "circle", gjClass: "epi", gK: 1.0, kir: 0.4, pump: 1.0 },
+      cancer_depolarized: { label: "cancer_depolarized", vRest: -7.3, ring: "#fb7185", shape: "circle", gjClass: "cancer", gK: 0.3, kir: 0.0, pump: 0.5 },
+    };
+
+    const chkECM = document.getElementById("chkECM");
+    const chkGJ = document.getElementById("chkGJ");
+    const chkBadges = document.getElementById("chkBadges");
+
+    function resize() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function vmemColor(vm) {
+      const t = Math.max(0, Math.min(1, (vm + 95) / 95));
+      let r, g, b;
+      if (t < 0.30) {
+        const u = t / 0.30;
+        r = 29 + u * (14 - 29); g = 78 + u * (165 - 78); b = 216 + u * (233 - 216);
+      } else if (t < 0.58) {
+        const u = (t - 0.30) / 0.28;
+        r = 14 + u * (16 - 14); g = 165 + u * (185 - 165); b = 233 + u * (129 - 233);
+      } else if (t < 0.82) {
+        const u = (t - 0.58) / 0.24;
+        r = 16 + u * (245 - 16); g = 185 + u * (158 - 185); b = 129 + u * (11 - 129);
+      } else {
+        const u = (t - 0.82) / 0.18;
+        r = 245 + u * (239 - 245); g = 158 + u * (68 - 158); b = 11 + u * (68 - 11);
+      }
+      return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+    }
+
+    function seededRng(seed) {
+      let s = seed >>> 0;
+      return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    }
+
+    function buildTissue(preset) {
+      cells = [];
+      edges = [];
+      simTime = 0;
+      const rng = seededRng(42);
+      const rows = 10, cols = 11;
+      const spacing = 0.185;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const nx = (c - (cols - 1) / 2) * spacing + (r % 2 ? spacing * 0.5 : 0) + (rng() - 0.5) * 0.025;
+          const ny = (r - (rows - 1) / 2) * spacing * 0.866 + (rng() - 0.5) * 0.025;
+          const dist = Math.hypot(nx, ny);
+          if (dist > 0.94) continue;
+
+          let type = "m1_it";
+          if (preset === "tumor") {
+            type = dist < 0.36 ? "cancer_depolarized" : "mammalian_epithelium";
+          } else {
+            const u = rng();
+            if (u < 0.30) type = "mouse_astrocyte";
+            else if (u < 0.50) type = "m1_pvalb";
+            else if (u < 0.60) type = "mouse_opc_progenitor";
+            else type = "m1_it";
+          }
+
+          const spec = TYPE_SPECS[type];
+          cells.push({
+            nx, ny, type,
+            vm: spec.vRest + (rng() - 0.5) * 2.5,
+            ko: preset === "tumor" ? 4.5 : 3.3,
+            iExt: 0,
+          });
+        }
+      }
+
+      // Build neighbor edges + homotypic/heterotypic GJ type
+      for (let i = 0; i < cells.length; i++) {
+        for (let j = i + 1; j < cells.length; j++) {
+          const d = Math.hypot(cells[j].nx - cells[i].nx, cells[j].ny - cells[i].ny);
+          if (d > spacing * 1.32) continue;
+          const ca = TYPE_SPECS[cells[i].type].gjClass;
+          const cb = TYPE_SPECS[cells[j].type].gjClass;
+          let gjKind = "none";
+          let gjStrength = 0;
+          if (ca === "astro" && cb === "astro") { gjKind = "cx43"; gjStrength = 2.4; }
+          else if (ca === "pvalb" && cb === "pvalb") { gjKind = "cx36"; gjStrength = 1.6; }
+          else if (ca === "epi" && cb === "epi") { gjKind = "epi"; gjStrength = 1.2; }
+          else if (ca === "cancer" && cb === "cancer") { gjKind = "cancer"; gjStrength = 0.2; }
+          else if ((ca === "epi" && cb === "cancer") || (ca === "cancer" && cb === "epi")) { gjKind = "hetero"; gjStrength = 0.22; }
+          edges.push({ i, j, gjKind, gjStrength });
+        }
+      }
+
+      if (preset === "ko_lab") {
+        kirKO = true;
+        cx43KO = true;
+        syncKOButtons();
+        triggerBurst(0, 0, 0.42);
+      } else {
+        kirKO = false;
+        cx43KO = false;
+        syncKOButtons();
+      }
+    }
+
+    function syncKOButtons() {
+      const b1 = document.getElementById("btnKirKO");
+      const b2 = document.getElementById("btnCx43KO");
+      b1.textContent = `Kir4.1 KO: ${kirKO ? "ON" : "OFF"}`;
+      b2.textContent = `Cx43 KO: ${cx43KO ? "ON" : "OFF"}`;
+      b1.classList.toggle("btn-ko-on", kirKO);
+      b2.classList.toggle("btn-ko-on", cx43KO);
+    }
+
+    function triggerBurst(cx = 0, cy = 0, rad = 0.36) {
+      for (const c of cells) {
+        if (Math.hypot(c.nx - cx, c.ny - cy) < rad && (c.type === "m1_it" || c.type === "m1_pvalb" || c.type === "mammalian_epithelium")) {
+          c.iExt = 95.0;
+        }
+      }
+    }
+
+    function stepSim(dt) {
+      const n = cells.length;
+      const dVm = new Float64Array(n);
+      const dKo = new Float64Array(n);
+
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        const sp = TYPE_SPECS[c.type];
+        // Nernst shift from local extracellular [K+]o
+        const baseK = currentPreset === "tumor" ? 4.5 : 3.3;
+        const nernstShift = 26.7 * Math.log(Math.max(1.5, c.ko) / baseK);
+        const effKir = (c.type === "mouse_astrocyte" && kirKO) ? 0.12 : sp.kir;
+        const vEq = sp.vRest + nernstShift * (0.65 + 0.25 * effKir);
+
+        dVm[i] += (1.8 * sp.gK + 0.9 * effKir) * (vEq - c.vm) + c.iExt;
+
+        // Neuronal activity dumps K+ into shared ECM; astrocytes clear [K+]o via Kir4.1 + pump
+        if (c.vm > -48 && (c.type === "m1_it" || c.type === "m1_pvalb")) {
+          dKo[i] += 0.085 * (c.vm + 48);
+        }
+        if (c.type === "mouse_astrocyte") {
+          const uptake = kirKO ? 0.28 : 2.3;
+          dKo[i] -= uptake * Math.max(0, c.ko - baseK);
+        } else {
+          dKo[i] -= 0.22 * (c.ko - baseK);
+        }
+        c.iExt *= Math.exp(-dt * 2.4);
+      }
+
+      // Homotypic gap-junction coupling + ECM [K+]o diffusion across all neighbor edges
+      for (const ed of edges) {
+        const ci = cells[ed.i], cj = cells[ed.j];
+        // ECM extracellular [K+]o diffusion connects ALL neighboring cells (neuron <-> astrocyte!)
+        const kDiff = 1.45 * (cj.ko - ci.ko);
+        dKo[ed.i] += kDiff;
+        dKo[ed.j] -= kDiff;
+
+        // Homotypic GJ voltage coupling
+        let g = ed.gjStrength;
+        if (ed.gjKind === "cx43" && cx43KO) g = 0.0;
+        if (g > 0) {
+          const fluxV = g * (cj.vm - ci.vm);
+          dVm[ed.i] += fluxV;
+          dVm[ed.j] -= fluxV;
+          // Cx43 spatial K+ siphoning across astrocyte syncytium
+          if (ed.gjKind === "cx43" && !cx43KO) {
+            const siphon = 1.9 * (cj.ko - ci.ko);
+            dKo[ed.i] += siphon;
+            dKo[ed.j] -= siphon;
+          }
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        cells[i].vm = Math.max(-96, Math.min(15, cells[i].vm + dVm[i] * dt));
+        cells[i].ko = Math.max(2.0, Math.min(14.0, cells[i].ko + dKo[i] * dt));
+      }
+      simTime += dt;
+      updateTelemetry();
+    }
+
+    function updateTelemetry() {
+      let kSum = 0, kMax = 0;
+      const groups = {};
+      for (const c of cells) {
+        kSum += c.ko;
+        if (c.ko > kMax) kMax = c.ko;
+        if (!groups[c.type]) groups[c.type] = { n: 0, v: 0, k: 0 };
+        groups[c.type].n++;
+        groups[c.type].v += c.vm;
+        groups[c.type].k += c.ko;
+      }
+      document.getElementById("statTime").textContent = simTime.toFixed(2);
+      document.getElementById("statCells").textContent = cells.length;
+      document.getElementById("statMaxK").textContent = `${kMax.toFixed(2)} mM`;
+      document.getElementById("telMeanK").textContent = `${(kSum / cells.length).toFixed(2)} mM`;
+      document.getElementById("telPeakK").textContent = `${kMax.toFixed(2)} mM`;
+
+      const tbl = document.getElementById("typeTable");
+      tbl.innerHTML = Object.entries(groups).map(([t, g]) => {
+        const sp = TYPE_SPECS[t];
+        const mv = (g.v / g.n).toFixed(1);
+        const mk = (g.k / g.n).toFixed(2);
+        return `<div class="bg-slate-900/80 border border-slate-800 rounded-lg px-2.5 py-2 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-semibold" style="color:${sp.ring}">${t} <span class="text-slate-500">(${g.n})</span></div>
+            <div class="text-[10px] text-slate-400">[K+]o: ${mk} mM</div>
+          </div>
+          <div class="text-xs font-bold text-slate-100">${mv} mV</div>
+        </div>`;
+      }).join("");
+    }
+
+    function render() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const scale = Math.min(w, h) * 0.45;
+      const cx = w * 0.5, cy = h * 0.5;
+      const rad = scale * 0.072;
+
+      // 1. Extracellular [K+]o halo field
+      if (chkECM.checked) {
+        const baseK = currentPreset === "tumor" ? 4.5 : 3.3;
+        for (const c of cells) {
+          const excess = Math.max(0, c.ko - baseK);
+          if (excess < 0.08) continue;
+          const px = cx + c.nx * scale;
+          const py = cy + c.ny * scale;
+          const alpha = Math.min(0.65, excess * 0.14);
+          const grad = ctx.createRadialGradient(px, py, rad * 0.5, px, py, rad * 2.8);
+          grad.addColorStop(0, `rgba(244, 63, 94, ${alpha.toFixed(2)})`);
+          grad.addColorStop(1, "rgba(244, 63, 94, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 2. Homotypic GJ edges (Cx43 cyan, Cx36 magenta, epithelial slate)
+      if (chkGJ.checked) {
+        for (const ed of edges) {
+          if (ed.gjKind === "none") continue;
+          if (ed.gjKind === "cx43" && cx43KO) continue;
+          const a = cells[ed.i], b = cells[ed.j];
+          ctx.beginPath();
+          ctx.moveTo(cx + a.nx * scale, cy + a.ny * scale);
+          ctx.lineTo(cx + b.nx * scale, cy + b.ny * scale);
+          if (ed.gjKind === "cx43") { ctx.strokeStyle = "rgba(34, 211, 238, 0.72)"; ctx.lineWidth = 2.4; }
+          else if (ed.gjKind === "cx36") { ctx.strokeStyle = "rgba(232, 121, 249, 0.72)"; ctx.lineWidth = 2.0; }
+          else if (ed.gjKind === "epi") { ctx.strokeStyle = "rgba(148, 163, 184, 0.35)"; ctx.lineWidth = 1.4; }
+          else { ctx.strokeStyle = "rgba(251, 113, 133, 0.35)"; ctx.lineWidth = 1.0; }
+          ctx.stroke();
+        }
+      }
+
+      // 3. Cells with distinct morphology badges
+      const showBadges = chkBadges.checked;
+      for (const c of cells) {
+        const sp = TYPE_SPECS[c.type];
+        const px = cx + c.nx * scale;
+        const py = cy + c.ny * scale;
+        ctx.fillStyle = vmemColor(c.vm);
+        ctx.strokeStyle = showBadges ? sp.ring : "rgba(15, 23, 42, 0.85)";
+        ctx.lineWidth = showBadges ? 2.2 : 1.2;
+
+        ctx.beginPath();
+        if (showBadges && sp.shape === "diamond") {
+          ctx.moveTo(px, py - rad * 1.22);
+          ctx.lineTo(px + rad * 1.22, py);
+          ctx.lineTo(px, py + rad * 1.22);
+          ctx.lineTo(px - rad * 1.22, py);
+          ctx.closePath();
+        } else if (showBadges && sp.shape === "square") {
+          ctx.rect(px - rad * 0.85, py - rad * 0.85, rad * 1.7, rad * 1.7);
+        } else {
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    function interactAt(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scale = Math.min(rect.width, rect.height) * 0.45;
+      const nx = (e.clientX - rect.left - rect.width * 0.5) / scale;
+      const ny = (e.clientY - rect.top - rect.height * 0.5) / scale;
+      triggerBurst(nx, ny, 0.28);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => { pointerDown = true; interactAt(e); });
+    canvas.addEventListener("pointermove", (e) => { if (pointerDown) interactAt(e); });
+    window.addEventListener("pointerup", () => { pointerDown = false; });
+
+    document.querySelectorAll(".preset-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("btn-active"));
+        btn.classList.add("btn-active");
+        currentPreset = btn.dataset.preset;
+        buildTissue(currentPreset);
+      });
+    });
+
+    document.getElementById("btnKirKO").addEventListener("click", () => { kirKO = !kirKO; syncKOButtons(); });
+    document.getElementById("btnCx43KO").addEventListener("click", () => { cx43KO = !cx43KO; syncKOButtons(); });
+    document.getElementById("btnPause").addEventListener("click", (e) => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; });
+    document.getElementById("btnReset").addEventListener("click", () => buildTissue(currentPreset));
+    document.getElementById("btnBurst").addEventListener("click", () => triggerBurst(0, 0, 0.42));
+    window.addEventListener("resize", () => { resize(); render(); });
+
+    function loop() {
+      if (!paused) stepSim(0.035);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    resize();
+    buildTissue("neuroglial");
+    // Fire an initial cortical burst and advance 18 steps so [K+]o buffering and homotypic networks are immediately visible
+    triggerBurst(-0.15, 0.05, 0.34);
+    for (let k = 0; k < 18; k++) stepSim(0.035);
+    render();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

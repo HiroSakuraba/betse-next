@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE-Next 3D — 2.5D Organoid &amp; 3D Volumetric Bioelectric Viewer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; background: #070b12; color: #e2e8f0; }
+    .mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="border-b border-slate-800 bg-slate-950/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+      <div>
+        <h1 class="text-sm sm:text-base font-semibold tracking-tight text-slate-100">BETSE-Next <span class="text-cyan-400 font-normal">Milestone 3 · 2.5D &amp; 3D DEC Viewer</span></h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">2.5D Curved Organoids · Neural Groove Folds · 3D Volumetric Spheroids · Live GHK + Harris GJ Physics</p>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="btnPlay" class="px-3 py-1.5 rounded-md text-xs font-medium bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition">Pause</button>
+      <button id="btnReset" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Reset</button>
+      <button id="btnAutoRotate" class="px-2.5 py-1.5 rounded-md text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition">Auto-Orbit: On</button>
+    </div>
+  </header>
+
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 max-w-[1600px] w-full mx-auto">
+    <!-- Left Controls -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">3D Geometry Topology</div>
+        <div class="flex flex-col gap-1.5">
+          <button data-geom="organoid" class="geom-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-left">2.5D Organoid Sphere (180 cells)</button>
+          <button data-geom="groove" class="geom-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">2.5D Neural-Plate Groove (144 cells)</button>
+          <button data-geom="spheroid" class="geom-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">3D Volumetric Spheroid (160 cells)</button>
+        </div>
+      </section>
+
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Bioelectric Pattern</div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button data-pat="pole" class="pat-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-left">Animal–Vegetal</button>
+          <button data-pat="equator" class="pat-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">Equatorial Band</button>
+          <button data-pat="core" class="pat-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">Tumor Core</button>
+          <button data-pat="homeo" class="pat-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 text-left">Homeostasis</button>
+          <button data-pat="inverse" class="pat-btn col-span-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-left">3D Inverse Control (Target Pole Dipole)</button>
+        </div>
+      </section>
+
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Section Slice &amp; Physics</div>
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>Z Cross-Section Slice</span><span id="lblSlice" class="mono text-slate-200">100%</span>
+          </div>
+          <input id="rngSlice" type="range" min="-1.0" max="1.05" step="0.05" value="1.05" class="w-full accent-cyan-400" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+            <span>GJ Coupling Scale</span><span id="lblGJ" class="mono text-slate-200">1.0×</span>
+          </div>
+          <input id="rngGJ" type="range" min="0.0" max="4.0" step="0.1" value="1.0" class="w-full accent-cyan-400" />
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <input id="chkEdges" type="checkbox" checked class="accent-cyan-400" />
+          <span>Show 3D Gap-Junction Graph</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <input id="chkHarris" type="checkbox" checked class="accent-cyan-400" />
+          <span>Harris Voltage-Gated GJs</span>
+        </label>
+      </section>
+    </aside>
+
+    <!-- Center 3D WebGL Viewport -->
+    <section class="lg:col-span-6 flex flex-col">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex-1 flex flex-col min-h-[460px]">
+        <div class="flex items-center justify-between gap-2 mb-2 text-xs">
+          <div class="flex items-center gap-3">
+            <span class="text-slate-400">t = <span id="statTime" class="mono text-slate-100">0.00 s</span></span>
+            <span class="text-slate-400">Cells: <span id="statCells" class="mono text-slate-100">0</span></span>
+            <span class="text-slate-400">Edges: <span id="statEdges" class="mono text-slate-100">0</span></span>
+          </div>
+          <span class="text-[11px] text-slate-400">Drag to orbit · Scroll to zoom</span>
+        </div>
+        <div id="viewport" class="relative flex-1 w-full rounded-lg overflow-hidden bg-slate-950 border border-slate-800/80 min-h-[400px]">
+          <div class="absolute bottom-3 left-3 bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 flex items-center gap-2 pointer-events-none z-10">
+            <span class="mono text-[10px] text-slate-300">-80 mV</span>
+            <div class="w-32 h-2.5 rounded-sm" style="background: linear-gradient(90deg, #1d4ed8, #06b6d4, #22c55e, #eab308, #ef4444);"></div>
+            <span class="mono text-[10px] text-slate-300">0 mV</span>
+          </div>
+          <div id="rmseBadge" class="hidden absolute top-3 right-3 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-full px-2.5 py-0.5 text-[11px] mono z-10">
+            3D RMSE: <span id="statRmse">0.0</span> mV
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Telemetry -->
+    <aside class="lg:col-span-3 flex flex-col gap-3">
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">3D Tissue Telemetry</div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-slate-400">Min Vmem</div>
+            <div id="statMinV" class="mono text-xs font-semibold text-sky-400 mt-0.5">0.0 mV</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-slate-400">Mean Vmem</div>
+            <div id="statMeanV" class="mono text-xs font-semibold text-cyan-300 mt-0.5">0.0 mV</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+            <div class="text-[10px] text-slate-400">Max Vmem</div>
+            <div id="statMaxV" class="mono text-xs font-semibold text-rose-400 mt-0.5">0.0 mV</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex-1 space-y-2 text-xs">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Manifold Properties</div>
+        <div class="flex justify-between py-1 border-b border-slate-800/70">
+          <span class="text-slate-400">Topology</span><span id="metaTopo" class="mono text-slate-100">2.5D Closed Shell</span>
+        </div>
+        <div class="flex justify-between py-1 border-b border-slate-800/70">
+          <span class="text-slate-400">Mean GJ Openness</span><span id="metaGj" class="mono text-amber-300">1.00</span>
+        </div>
+        <div class="flex justify-between py-1 border-b border-slate-800/70">
+          <span class="text-slate-400">North / South Mean</span><span id="metaPoles" class="mono text-cyan-300">0 / 0 mV</span>
+        </div>
+        <div class="flex justify-between py-1">
+          <span class="text-slate-400">Visible Cells (Slice)</span><span id="metaVis" class="mono text-slate-200">0</span>
+        </div>
+        <p class="text-[11px] text-slate-400 pt-2 leading-relaxed">
+          Use the <span class="text-slate-200">Z Cross-Section Slice</span> slider on the 3D Volumetric Spheroid to inspect internal tumor-core depolarization and intercellular gap-junction connectivity.
+        </p>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const PHYS = {
+      F: 96485.33212, R: 8.314462618, T: 310.0, cm: 0.022, tm: 7.5e-9,
+      dt: 5.0e-3, z: [1, 1, -1, -1],
+      cCellInit: [10, 125, 15, 120], cEnvInit: [145, 5, 140, 10],
+      Dm: [1.0e-18, 1.0e-17, 2.0e-18, 0], Dgj: [1.33e-9, 1.96e-9, 2.03e-9, 0],
+      alphaNaK: 1.0e-7, deltaGATP: -54000, cATP: 1.5, cADP: 0.15, cPi: 0.5,
+      KmNa: 12, KmK: 0.2, KmATP: 0.5,
+      gjSurface: 5.0e-8, gjLen: 26.0e-9, gjVthresh: 15.0, gjMin: 0.10,
+      lamb: 0.0013, A1: 0.077, A2: 0.14
+    };
+
+    function electrofluxGHK(cA, cB, Dc, d, zc, vBA) {
+      const alpha = (zc * vBA * PHYS.F) / (PHYS.R * PHYS.T);
+      if (Math.abs(alpha) < 1e-5) {
+        return -(Dc / d) * ((cB - cA) + 0.5 * alpha * (cB + cA) + (alpha * alpha / 12.0) * (cB - cA));
+      }
+      return -((Dc * alpha) / d) * ((cB - cA * Math.exp(-alpha)) / (-Math.expm1(-alpha)));
+    }
+
+    function sampleRGB(t) {
+      const c = Math.max(0, Math.min(1, t));
+      const stops = [[29,78,216],[6,182,212],[34,197,94],[234,179,8],[239,68,68]];
+      const idx = c * (stops.length - 1);
+      const lo = Math.floor(idx), hi = Math.min(stops.length - 1, lo + 1), f = idx - lo;
+      return [
+        (stops[lo][0] + f * (stops[hi][0] - stops[lo][0])) / 255,
+        (stops[lo][1] + f * (stops[hi][1] - stops[lo][1])) / 255,
+        (stops[lo][2] + f * (stops[hi][2] - stops[lo][2])) / 255
+      ];
+    }
+
+    // ==================== 2.5D & 3D Geometry Builders ====================
+    function buildGeometry(kind) {
+      const pts = [];
+      let topoLabel = '';
+      if (kind === 'organoid') {
+        const N = 180;
+        for (let i = 0; i < N; i++) {
+          const phi = Math.acos(1 - 2 * (i + 0.5) / N);
+          const theta = Math.PI * (1 + Math.sqrt(5)) * (i + 0.5);
+          pts.push([Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta)]);
+        }
+        topoLabel = '2.5D Closed Organoid Shell';
+      } else if (kind === 'groove') {
+        const nx = 12, ny = 12;
+        for (let r = 0; r < ny; r++) {
+          for (let c = 0; c < nx; c++) {
+            const x = ((c + (r % 2 ? 0.5 : 0)) / nx - 0.5) * 2.2;
+            const z = (r / ny - 0.5) * 2.0;
+            const y = -0.55 * Math.exp(-Math.pow(x / 0.42, 2)) + 0.15;
+            pts.push([x, y, z]);
+          }
+        }
+        topoLabel = '2.5D Curved Neural Groove';
+      } else {
+        let seed = 7;
+        const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+        for (let iz = -3; iz <= 3; iz++) {
+          for (let iy = -3; iy <= 3; iy++) {
+            for (let ix = -3; ix <= 3; ix++) {
+              const x = (ix + ((iy + iz) & 1 ? 0.5 : 0)) * 0.34 + (rand() - 0.5) * 0.06;
+              const y = iy * 0.30 + (rand() - 0.5) * 0.06;
+              const z = iz * 0.30 + (rand() - 0.5) * 0.06;
+              if (Math.hypot(x, y, z) <= 1.05) pts.push([x, y, z]);
+            }
+          }
+        }
+        topoLabel = '3D Volumetric Spheroid';
+      }
+
+      const N = pts.length;
+      const cutoff = kind === 'organoid' ? 0.34 : (kind === 'groove' ? 0.27 : 0.44);
+      const edges = [];
+      for (let i = 0; i < N; i++) {
+        for (let j = i + 1; j < N; j++) {
+          const d = Math.hypot(pts[j][0]-pts[i][0], pts[j][1]-pts[i][1], pts[j][2]-pts[i][2]);
+          if (d <= cutoff) edges.push([i, j, d]);
+        }
+      }
+      const rCell = 5.0e-6;
+      const vol = (4 / 3) * Math.PI * rCell * rCell * rCell;
+      const sa = 4 * Math.PI * rCell * rCell;
+      return { kind, topoLabel, N, E: edges.length, pts, edges, vol, sa, edgeArea: sa / 7.0 };
+    }
+
+    // ==================== Simulation State ====================
+    let geom = buildGeometry('organoid');
+    const sim = {
+      t: 0, pattern: 'pole', running: true, autoRotate: true,
+      gjScale: 1.0, useHarris: true, showEdges: true, sliceZ: 1.05,
+      c: [], vm: null, dmNa: null, dmK: null, gjOpen: null, targetVm: null
+    };
+
+    function initSim(kind, pattern) {
+      geom = buildGeometry(kind);
+      sim.pattern = pattern;
+      sim.t = 0;
+      const N = geom.N, E = geom.E;
+      sim.c = [new Float64Array(N), new Float64Array(N), new Float64Array(N), new Float64Array(N)];
+      for (let k = 0; k < 4; k++) sim.c[k].fill(PHYS.cCellInit[k]);
+      sim.vm = new Float64Array(N);
+      sim.dmNa = new Float64Array(N).fill(1.0);
+      sim.dmK = new Float64Array(N).fill(1.0);
+      sim.gjOpen = new Float64Array(E).fill(1.0);
+      sim.targetVm = new Float64Array(N);
+
+      for (let i = 0; i < N; i++) {
+        const [x, y, z] = geom.pts[i];
+        sim.targetVm[i] = y >= 0 ? -0.020 : -0.062;
+        if (pattern === 'pole') {
+          if (y >= 0) { sim.dmNa[i] = 6.5; sim.dmK[i] = 0.55; }
+          else { sim.dmNa[i] = 0.6; sim.dmK[i] = 1.6; }
+        } else if (pattern === 'equator') {
+          if (Math.abs(y) < 0.28) { sim.dmNa[i] = 7.5; sim.dmK[i] = 0.5; }
+          else { sim.dmNa[i] = 0.6; sim.dmK[i] = 1.5; }
+        } else if (pattern === 'core') {
+          const rad = Math.hypot(x, y, z);
+          if (rad < 0.55 || (kind === 'organoid' && x > 0.6)) { sim.dmNa[i] = 9.0; sim.dmK[i] = 0.45; }
+        }
+      }
+      recomputeVmem();
+      document.getElementById('rmseBadge').classList.toggle('hidden', pattern !== 'inverse');
+      document.getElementById('metaTopo').textContent = geom.topoLabel;
+      rebuildThreeScene();
+    }
+
+    function recomputeVmem() {
+      const saVolInv = geom.vol / geom.sa;
+      for (let i = 0; i < geom.N; i++) {
+        let rho = 0;
+        for (let k = 0; k < 4; k++) rho += PHYS.F * PHYS.z[k] * sim.c[k][i];
+        sim.vm[i] = (rho * saVolInv) / PHYS.cm;
+      }
+    }
+
+    function stepPhysics() {
+      const dt = PHYS.dt, N = geom.N, E = geom.E;
+      const dc0 = new Float64Array(N), dc1 = new Float64Array(N), dc2 = new Float64Array(N);
+      const dcArr = [dc0, dc1, dc2];
+      const saVol = geom.sa / geom.vol;
+
+      if (sim.pattern === 'inverse') {
+        for (let i = 0; i < N; i++) {
+          const err = sim.targetVm[i] - sim.vm[i];
+          sim.dmNa[i] = Math.min(12.0, Math.max(0.15, sim.dmNa[i] * Math.exp(0.32 * err * 20)));
+          sim.dmK[i] = Math.min(8.0, Math.max(0.15, sim.dmK[i] * Math.exp(-0.32 * err * 20)));
+        }
+      }
+
+      for (let i = 0; i < N; i++) {
+        const vm = sim.vm[i];
+        const fNa = electrofluxGHK(PHYS.cEnvInit[0], sim.c[0][i], PHYS.Dm[0] * sim.dmNa[i], PHYS.tm, 1, vm);
+        const fK = electrofluxGHK(PHYS.cEnvInit[1], sim.c[1][i], PHYS.Dm[1] * sim.dmK[i], PHYS.tm, 1, vm);
+        const fCl = electrofluxGHK(PHYS.cEnvInit[2], sim.c[2][i], PHYS.Dm[2], PHYS.tm, -1, vm);
+
+        const cNai = sim.c[0][i], cKi = sim.c[1][i];
+        const Qnum = (PHYS.cADP*1e-3)*(PHYS.cPi*1e-3)*Math.pow(PHYS.cEnvInit[0]*1e-3,3)*Math.pow(cKi*1e-3,2);
+        const Qden = Math.max(1e-15, (PHYS.cATP*1e-3)*Math.pow(cNai*1e-3,3)*Math.pow(PHYS.cEnvInit[1]*1e-3,2));
+        const Keq = Math.exp(-(PHYS.deltaGATP/(PHYS.R*PHYS.T) - (PHYS.F*vm)/(PHYS.R*PHYS.T)));
+        const naR = Math.pow(cNai/PHYS.KmNa,3), kR = Math.pow(PHYS.cEnvInit[1]/PHYS.KmK,2), atpR = PHYS.cATP/PHYS.KmATP;
+        const pNa = -3.0 * PHYS.alphaNaK * ((naR*kR*atpR)/((1+naR)*(1+kR)*(1+atpR))) * (1 - (Qnum/Qden)/Keq);
+        const pK = -(2/3) * pNa;
+
+        dc0[i] += (fNa + pNa) * saVol;
+        dc1[i] += (fK + pK) * saVol;
+        dc2[i] += fCl * saVol;
+      }
+
+      const dtMs = dt * 1000;
+      for (let e = 0; e < E; e++) {
+        const [i, j] = geom.edges[e];
+        const vgj = sim.vm[j] - sim.vm[i];
+        if (sim.useHarris) {
+          const v1 = 1000 * Math.abs(vgj);
+          const a = PHYS.lamb * Math.exp(-PHYS.A1 * (v1 - PHYS.gjVthresh));
+          const br = PHYS.lamb * Math.exp(PHYS.A2 * (v1 - PHYS.gjVthresh));
+          const b = br / (1 + 50 * br);
+          sim.gjOpen[e] = (sim.gjOpen[e] + dtMs * (a + b * PHYS.gjMin)) / (1 + (a + b) * dtMs);
+        } else {
+          sim.gjOpen[e] = 1.0;
+        }
+        const coeff = PHYS.gjSurface * sim.gjScale * sim.gjOpen[e];
+        if (coeff <= 0) continue;
+        for (let k = 0; k < 3; k++) {
+          const fgj = electrofluxGHK(sim.c[k][i], sim.c[k][j], PHYS.Dgj[k] * coeff, PHYS.gjLen, PHYS.z[k], vgj);
+          const rate = (fgj * geom.edgeArea) / geom.vol;
+          dcArr[k][j] += rate;
+          dcArr[k][i] -= rate;
+        }
+      }
+
+      for (let i = 0; i < N; i++) {
+        for (let k = 0; k < 3; k++) sim.c[k][i] = Math.max(1e-6, sim.c[k][i] + dt * dcArr[k][i]);
+      }
+      recomputeVmem();
+      sim.t += dt;
+    }
+
+    // ==================== Three.js Scene ====================
+    const vp = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070b12);
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    vp.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(3, 4, 5);
+    scene.add(dirLight);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+    rimLight.position.set(-4, -2, -3);
+    scene.add(rimLight);
+
+    let rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+    let cellMeshes = [];
+    let edgeLines = null;
+
+    function rebuildThreeScene() {
+      scene.remove(rootGroup);
+      rootGroup = new THREE.Group();
+      scene.add(rootGroup);
+      cellMeshes = [];
+
+      const sphereRadius = geom.kind === 'organoid' ? 0.125 : (geom.kind === 'groove' ? 0.088 : 0.125);
+      const cellGeo = new THREE.IcosahedronGeometry(sphereRadius, 2);
+      for (let i = 0; i < geom.N; i++) {
+        const mat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.35, metalness: 0.08 });
+        const m = new THREE.Mesh(cellGeo, mat);
+        m.position.set(geom.pts[i][0], geom.pts[i][1], geom.pts[i][2]);
+        rootGroup.add(m);
+        cellMeshes.push(m);
+      }
+
+      const pos = new Float32Array(geom.E * 6);
+      for (let e = 0; e < geom.E; e++) {
+        const a = geom.pts[geom.edges[e][0]], b = geom.pts[geom.edges[e][1]];
+        pos[e*6] = a[0]; pos[e*6+1] = a[1]; pos[e*6+2] = a[2];
+        pos[e*6+3] = b[0]; pos[e*6+4] = b[1]; pos[e*6+5] = b[2];
+      }
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      edgeLines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.28 }));
+      rootGroup.add(edgeLines);
+      syncVisuals();
+    }
+
+    function syncVisuals() {
+      let minV = Infinity, maxV = -Infinity, sumV = 0, visCount = 0;
+      let northS = 0, northN = 0, southS = 0, southN = 0, sqErr = 0;
+
+      for (let i = 0; i < geom.N; i++) {
+        const vMv = sim.vm[i] * 1000;
+        minV = Math.min(minV, vMv); maxV = Math.max(maxV, vMv); sumV += vMv;
+        if (geom.pts[i][1] >= 0) { northS += vMv; northN++; } else { southS += vMv; southN++; }
+        const err = vMv - sim.targetVm[i] * 1000;
+        sqErr += err * err;
+
+        const [r, g, b] = sampleRGB((vMv + 80) / 80);
+        cellMeshes[i].material.color.setRGB(r, g, b);
+        const visible = geom.pts[i][2] <= sim.sliceZ;
+        cellMeshes[i].visible = visible;
+        if (visible) visCount++;
+      }
+
+      if (edgeLines) edgeLines.visible = sim.showEdges && sim.sliceZ >= 0.99;
+
+      let gjSum = 0;
+      for (let e = 0; e < geom.E; e++) gjSum += sim.gjOpen[e];
+
+      document.getElementById('statTime').textContent = `${sim.t.toFixed(2)} s`;
+      document.getElementById('statCells').textContent = String(geom.N);
+      document.getElementById('statEdges').textContent = String(geom.E);
+      document.getElementById('statMinV').textContent = `${minV.toFixed(1)} mV`;
+      document.getElementById('statMeanV').textContent = `${(sumV / geom.N).toFixed(1)} mV`;
+      document.getElementById('statMaxV').textContent = `${maxV.toFixed(1)} mV`;
+      document.getElementById('metaGj').textContent = geom.E ? (gjSum / geom.E).toFixed(2) : '0.00';
+      document.getElementById('metaPoles').textContent = `${northN ? (northS/northN).toFixed(0) : 0} / ${southN ? (southS/southN).toFixed(0) : 0} mV`;
+      document.getElementById('metaVis').textContent = `${visCount} / ${geom.N}`;
+      if (sim.pattern === 'inverse') {
+        document.getElementById('statRmse').textContent = Math.sqrt(sqErr / geom.N).toFixed(2);
+      }
+    }
+
+    // Orbit camera controls
+    let yaw = 0.65, pitch = 0.38, dist = 3.5, isDown = false, px = 0, py = 0;
+    function updateCamera() {
+      camera.position.set(
+        dist * Math.cos(pitch) * Math.sin(yaw),
+        dist * Math.sin(pitch),
+        dist * Math.cos(pitch) * Math.cos(yaw)
+      );
+      camera.lookAt(0, 0, 0);
+    }
+    renderer.domElement.addEventListener('pointerdown', e => { isDown = true; px = e.clientX; py = e.clientY; });
+    window.addEventListener('pointerup', () => { isDown = false; });
+    window.addEventListener('pointermove', e => {
+      if (!isDown) return;
+      yaw -= (e.clientX - px) * 0.008;
+      pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - py) * 0.008));
+      px = e.clientX; py = e.clientY;
+    });
+    renderer.domElement.addEventListener('wheel', e => {
+      e.preventDefault();
+      dist = Math.max(1.8, Math.min(7.0, dist + e.deltaY * 0.003));
+    }, { passive: false });
+
+    function resize() {
+      const r = vp.getBoundingClientRect();
+      const w = Math.max(300, r.width), h = Math.max(360, r.height);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    // UI Controls
+    document.querySelectorAll('.geom-btn').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('.geom-btn').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('bg-cyan-500/20', on);
+        b.classList.toggle('text-cyan-300', on);
+        b.classList.toggle('border-cyan-500/40', on);
+      });
+      initSim(btn.dataset.geom, sim.pattern);
+    }));
+
+    document.querySelectorAll('.pat-btn').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('.pat-btn').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('ring-1', on);
+        b.classList.toggle('ring-cyan-400', on);
+      });
+      initSim(geom.kind, btn.dataset.pat);
+    }));
+
+    document.getElementById('btnPlay').addEventListener('click', () => {
+      sim.running = !sim.running;
+      document.getElementById('btnPlay').textContent = sim.running ? 'Pause' : 'Play';
+    });
+    document.getElementById('btnReset').addEventListener('click', () => initSim(geom.kind, sim.pattern));
+    document.getElementById('btnAutoRotate').addEventListener('click', () => {
+      sim.autoRotate = !sim.autoRotate;
+      document.getElementById('btnAutoRotate').textContent = `Auto-Orbit: ${sim.autoRotate ? 'On' : 'Off'}`;
+    });
+    document.getElementById('rngSlice').addEventListener('input', e => {
+      sim.sliceZ = Number(e.target.value);
+      const pct = Math.round(((sim.sliceZ + 1.0) / 2.05) * 100);
+      document.getElementById('lblSlice').textContent = `${Math.min(100, Math.max(0, pct))}%`;
+      syncVisuals();
+    });
+    document.getElementById('rngGJ').addEventListener('input', e => {
+      sim.gjScale = Number(e.target.value);
+      document.getElementById('lblGJ').textContent = `${sim.gjScale.toFixed(1)}×`;
+    });
+    document.getElementById('chkEdges').addEventListener('change', e => { sim.showEdges = e.target.checked; syncVisuals(); });
+    document.getElementById('chkHarris').addEventListener('change', e => { sim.useHarris = e.target.checked; });
+
+    let rafId = null;
+    function animate() {
+      if (sim.running) {
+        for (let s = 0; s < 5; s++) stepPhysics();
+        syncVisuals();
+      }
+      if (sim.autoRotate && !isDown) yaw += 0.004;
+      updateCamera();
+      renderer.render(scene, camera);
+      rafId = requestAnimationFrame(animate);
+    }
+
+    window.addEventListener('resize', resize);
+    window.onload = () => {
+      resize();
+      initSim('organoid', 'pole');
+      for (let s = 0; s < 25; s++) stepPhysics();
+      syncVisuals();
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

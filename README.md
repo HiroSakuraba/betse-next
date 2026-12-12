@@ -1,0 +1,17 @@
+# betse_next
+
+**Differentiable JAX-accelerated Discrete Exterior Calculus (DEC) bioelectric tissue simulator** validated against [betsee/betse](https://github.com/betsee/betse).
+
+## Highlights (Milestones 1–5 + Empirical M1 Patch-seq & Heterogeneous Tissues)
+- **Sparse DEC Geometry (`mesh.py`, `mesh3d.py`)**: 2D Voronoi/Delaunay sheets, 2.5D curved organoid spheres & neural-plate grooves (exact cotangent Hodge star), and 3D volumetric tetrahedral/Voronoi spheroids — $O(N+E)$ memory with zero dense `np.linalg.pinv`.
+- **Differentiable Bioelectric Physics (`physics.py`, `channels.py`, `ecm.py`)**: Exact BETSE GHK electrodiffusion, $\text{Na}^+/\text{K}^+$-ATPase thermodynamic pump, Harris (1983) voltage-gated gap junctions, Hodgkin–Huxley `Nav1.2`/`Kv1.2`/`Kir2.1`, matrix-free CG ECM Poisson + electrodiffusion, and IMEX sub-stepping.
+- **Active Vertex-Model Morphogenesis (`morphogenesis.py`)**: Piezo1 stretch-activated $\text{Na}^+$ mechanosensing, `jax.grad` overdamped mechanical relaxation, galvanotaxis, dynamic Delaunay/Voronoi T1 neighbor-exchange remeshing, surgical wound ablation, and depolarization-gated mitosis.
+- **Zero-`eval()` Compiled GRNs & Closed-Loop MPC (`grn.py`, `control.py`)**: Safe SBML XML importer + JAX-compiled Hill/$V_{\text{mem}}$-gated reaction networks with bi-directional $V_{\text{mem}} \leftrightarrow \text{GRN}$ feedback, plus `BioelectricMPC` receding-horizon control (99.4% MSE reduction under tumor-like $\text{Na}^+$ leak disturbance).
+- **19 Verified Presets & Heterogeneous Neuro-Glial Syncytia (`presets.py`, `atlas_importer.py`, `heterogeneous.py`)**: 6 developmental/epithelial/cancer models, 4 mouse motor-cortex cell types (`mouse_neuron_E`, `mouse_neuron_I`, `mouse_astrocyte`, `mouse_opc_progenitor`), 9 empirical Scala et al. (*Nature* 2021) M1 Patch-seq cortical families calibrated to within $\pm 0.18\text{ mV}$, Allen/BICCN `trimmed_means.csv` importer, and homotypic/heterotypic multi-cell-type tissues on a shared ECM.
+- **Interactive HTML Viewers (`viewers/`)**: 2D Voronoi, 3D WebGL Organoid/Spheroid, Active Morphogenesis, Closed-Loop MPC/GRN Studio, Heterogeneous Neuro-Glial Syncytium, and Architecture Roadmap.
+
+## Quick Start
+```bash
+pip install -e ".[dev]"
+pytest -v
+```

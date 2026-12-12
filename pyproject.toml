@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "betse-next"
+version = "0.1.0"
+description = "Differentiable JAX-accelerated Discrete Exterior Calculus (DEC) bioelectric tissue simulator validated against BETSE."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "BSD-2-Clause"}
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "jax>=0.4.30",
+    "jaxlib>=0.4.30",
+    "pydantic>=2.7",
+    "zarr>=3.0",
+    "gymnasium>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

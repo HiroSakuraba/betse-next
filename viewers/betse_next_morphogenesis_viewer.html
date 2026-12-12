@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE-Next Milestone 4 · Active Vertex-Model Morphogenesis</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { background: #070b14; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .panel { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(51, 65, 85, 0.7); }
+    .btn-active { background: rgba(14, 116, 144, 0.45); border-color: #22d3ee; color: #ecfeff; }
+    input[type="range"] { accent-color: #22d3ee; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="px-5 py-3 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-3 bg-slate-950/90">
+    <div class="flex items-center gap-3">
+      <div class="w-3 h-3 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]"></div>
+      <div>
+        <h1 class="text-base font-semibold tracking-tight text-slate-100">
+          BETSE-Next <span class="text-cyan-400">Milestone 4 · Active Morphogenesis &amp; Dynamic Remeshing</span>
+        </h1>
+        <p class="text-xs text-slate-400">
+          Bi-Directional Mechano-Bioelectric Coupling · Piezo1 Stretch Sensing · T1 Transitions · Depolarization-Gated Mitosis
+        </p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnPause" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-cyan-500/90 hover:bg-cyan-400 text-slate-950 transition">Pause</button>
+      <button id="btnReset" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">Reset</button>
+      <button id="btnPunchWound" class="px-3.5 py-1.5 rounded-md text-xs font-medium bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/60 text-rose-200 transition">Punch Wound</button>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Workspace -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1600px] w-full mx-auto">
+    <!-- Left Controls -->
+    <aside class="lg:col-span-3 flex flex-col gap-3.5">
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Morphogenesis Scenario</h2>
+        <div class="flex flex-col gap-1.5">
+          <button data-scenario="wound" class="scenario-btn btn-active text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-700/80 transition">
+            Wound Healing &amp; Piezo1 Wave
+          </button>
+          <button data-scenario="planarian" class="scenario-btn text-left px-3 py-2 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Planarian Anterior Regeneration
+          </button>
+          <button data-scenario="tumor" class="scenario-btn text-left px-3 py-2 rounded-lg text-xs font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 transition">
+            Depolarized Tumor Budding
+          </button>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Interactive Canvas Tool</h2>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button data-tool="scalpel" class="tool-btn btn-active px-2 py-2 rounded-lg text-[11px] font-medium border border-slate-700/80 text-center transition">Scalpel</button>
+          <button data-tool="depol" class="tool-btn px-2 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-center transition">Depolarize</button>
+          <button data-tool="hyper" class="tool-btn px-2 py-2 rounded-lg text-[11px] font-medium bg-slate-900/70 hover:bg-slate-800 border border-slate-700/80 text-center transition">Kir2.1 Clamp</button>
+        </div>
+        <p id="toolHint" class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+          Click or drag on the tissue to surgically ablate cells and trigger Piezo1 wound-edge depolarization.
+        </p>
+      </section>
+
+      <section class="panel rounded-xl p-3.5 flex flex-col gap-3">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mechano-Bioelectric Coupling</h2>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Piezo1 Stretch Gain</span>
+            <span id="lblPiezo" class="font-mono text-cyan-300">8.0×</span>
+          </div>
+          <input id="slPiezo" type="range" min="0" max="15" step="0.5" value="8" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Galvanotaxis Mobility</span>
+            <span id="lblGalv" class="font-mono text-cyan-300">1.0×</span>
+          </div>
+          <input id="slGalv" type="range" min="0" max="2.5" step="0.1" value="1.0" class="w-full" />
+        </div>
+
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-300">Mitosis Vmem Threshold</span>
+            <span id="lblMitosis" class="font-mono text-cyan-300">-38 mV</span>
+          </div>
+          <input id="slMitosis" type="range" min="-55" max="-15" step="1" value="-38" class="w-full" />
+        </div>
+
+        <div class="pt-1 border-t border-slate-800 flex flex-col gap-2 text-xs text-slate-300">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkGraph" type="checkbox" checked class="accent-cyan-400" />
+            <span>Show Dynamic GJ Network</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkPiezoHalo" type="checkbox" checked class="accent-cyan-400" />
+            <span>Highlight Piezo1-Active Margins</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkMitosis" type="checkbox" checked class="accent-cyan-400" />
+            <span>Enable Depolarization-Gated Mitosis</span>
+          </label>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Center Live Voronoi Canvas -->
+    <section class="lg:col-span-6 panel rounded-xl p-3 flex flex-col">
+      <div class="flex items-center justify-between text-xs text-slate-400 pb-2 px-1">
+        <div class="font-mono">
+          t = <span id="statTime" class="text-slate-200">0.00</span> s ·
+          Cells: <span id="statCells" class="text-cyan-300">0</span> ·
+          Edges: <span id="statEdges" class="text-slate-200">0</span>
+        </div>
+        <div>Click / drag to interact · Live Voronoi Remesh</div>
+      </div>
+
+      <div class="relative flex-1 min-h-[460px] rounded-lg overflow-hidden bg-[#04070e] border border-slate-800/80">
+        <canvas id="simCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+        <!-- Colorbar -->
+        <div class="absolute bottom-3 left-3 bg-slate-950/85 border border-slate-700/70 rounded-lg px-3 py-1.5 flex items-center gap-2.5 text-[11px] font-mono">
+          <span class="text-sky-300">-80 mV</span>
+          <div class="w-28 h-2.5 rounded-sm" style="background: linear-gradient(90deg, #0ea5e9 0%, #10b981 48%, #f59e0b 78%, #ef4444 100%);"></div>
+          <span class="text-rose-300">0 mV</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Telemetry -->
+    <aside class="lg:col-span-3 flex flex-col gap-3.5">
+      <section class="panel rounded-xl p-3.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Live Bioelectric Telemetry</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Mean Vmem</div>
+            <div id="telMeanV" class="text-sm font-mono font-semibold text-cyan-300 mt-0.5">-65.0 mV</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Max Vmem</div>
+            <div id="telMaxV" class="text-sm font-mono font-semibold text-amber-300 mt-0.5">-18.0 mV</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">Mitosis Events</div>
+            <div id="telDivs" class="text-sm font-mono font-semibold text-emerald-300 mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-center">
+            <div class="text-[10px] text-slate-400 uppercase">T1 Remesh Flips</div>
+            <div id="telT1" class="text-sm font-mono font-semibold text-fuchsia-300 mt-0.5">0</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel rounded-xl p-3.5 flex-1 flex flex-col gap-2.5">
+        <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Mechanobiology State</h2>
+        <div class="space-y-2 text-xs">
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Active Scenario</span>
+            <span id="telScenario" class="font-mono text-slate-200">Wound Healing</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Piezo1 Active Cells</span>
+            <span id="telPiezoCells" class="font-mono text-amber-300">0</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Wound / Margin Cells</span>
+            <span id="telMargin" class="font-mono text-cyan-300">0</span>
+          </div>
+          <div class="flex justify-between py-1 border-b border-slate-800/80">
+            <span class="text-slate-400">Mean GJ Openness</span>
+            <span id="telGJ" class="font-mono text-emerald-300">0.92</span>
+          </div>
+          <div class="flex justify-between py-1">
+            <span class="text-slate-400">Total Ablated Cells</span>
+            <span id="telAblated" class="font-mono text-rose-300">0</span>
+          </div>
+        </div>
+
+        <div class="mt-auto pt-3 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-slate-200">Coupled Loop:</strong> Ablation exposes wound-margin cells &rarr; tensile cortical strain activates <span class="text-amber-300">Piezo1</span> Na<sup>+</sup> influx &rarr; margin depolarizes &rarr; galvanotaxis pulls cells inward while depolarization triggers <span class="text-emerald-300">mitosis</span> &amp; <span class="text-fuchsia-300">T1</span> neighbor rearrangements.
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // Simulation state
+    let cells = [];
+    let edges = [];
+    let prevEdgeSet = new Set();
+    let simTime = 0;
+    let paused = false;
+    let scenario = "wound";
+    let activeTool = "scalpel";
+    let totalDivisions = 0;
+    let totalT1 = 0;
+    let totalAblated = 0;
+    let nextId = 1;
+    let pointerDown = false;
+
+    const R_CELL = 19; // nominal visual cell radius [px]
+    const REST_LEN = R_CELL * 2.02;
+    const MAX_CELLS = 220;
+
+    // UI Elements
+    const slPiezo = document.getElementById("slPiezo");
+    const slGalv = document.getElementById("slGalv");
+    const slMitosis = document.getElementById("slMitosis");
+    const chkGraph = document.getElementById("chkGraph");
+    const chkPiezoHalo = document.getElementById("chkPiezoHalo");
+    const chkMitosis = document.getElementById("chkMitosis");
+
+    function vmemToColor(vm) {
+      // vm in [-80, 0] mV
+      const t = Math.max(0, Math.min(1, (vm + 80) / 80));
+      let r, g, b;
+      if (t < 0.48) {
+        const u = t / 0.48;
+        r = 14 + u * (16 - 14);
+        g = 165 + u * (185 - 165);
+        b = 233 + u * (129 - 233);
+      } else if (t < 0.78) {
+        const u = (t - 0.48) / 0.30;
+        r = 16 + u * (245 - 16);
+        g = 185 + u * (158 - 185);
+        b = 129 + u * (11 - 129);
+      } else {
+        const u = (t - 0.78) / 0.22;
+        r = 245 + u * (239 - 245);
+        g = 158 + u * (68 - 158);
+        b = 11 + u * (68 - 11);
+      }
+      return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(300, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function buildHexTissue(kind) {
+      cells = [];
+      edges = [];
+      prevEdgeSet = new Set();
+      simTime = 0;
+      totalDivisions = 0;
+      totalT1 = 0;
+      totalAblated = 0;
+      nextId = 1;
+
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const cx = rect.width * 0.5;
+      const cy = rect.height * 0.5;
+
+      const cols = 13;
+      const rows = 11;
+      const dx = REST_LEN;
+      const dy = REST_LEN * Math.sqrt(3) * 0.5;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          let x = (c - (cols - 1) / 2) * dx + (r % 2 === 1 ? dx * 0.5 : 0);
+          let y = (r - (rows - 1) / 2) * dy;
+          x += (Math.random() - 0.5) * 4.5;
+          y += (Math.random() - 0.5) * 4.5;
+
+          const dist = Math.hypot(x, y);
+          if (kind === "planarian") {
+            // Elliptical planarian body, amputate anterior right head (x > 95)
+            const ex = x / 195;
+            const ey = y / 105;
+            if (ex * ex + ey * ey > 1.0) continue;
+            if (x > 82) { totalAblated++; continue; }
+          } else {
+            if (dist > 175) continue;
+            if (kind === "wound" && dist < 56) {
+              totalAblated++;
+              continue;
+            }
+          }
+
+          let vm = -68 + (Math.random() - 0.5) * 3;
+          let dmNa = 1.0;
+          if (kind === "tumor" && dist < 52) {
+            vm = -22;
+            dmNa = 6.5;
+          } else if (kind === "planarian") {
+            // Anterior-posterior bioelectric gradient (anterior slightly depolarized)
+            vm = -70 + ((x + 195) / 300) * 32;
+            if (x > 45) dmNa = 4.2;
+          }
+
+          cells.push({
+            id: nextId++,
+            x: cx + x,
+            y: cy + y,
+            vx: 0,
+            vy: 0,
+            vm,
+            dmNa,
+            strain: 0,
+            piezo: 1.0,
+            degree: 6,
+            isMargin: false,
+            flash: 0,
+            cooldown: Math.random() * 1.2,
+          });
+        }
+      }
+      rebuildTopology(false);
+    }
+
+    function rebuildTopology(countT1 = true) {
+      const n = cells.length;
+      const newEdges = [];
+      const newSet = new Set();
+      const maxEdge = REST_LEN * 1.52;
+
+      for (let i = 0; i < n; i++) {
+        cells[i].degree = 0;
+      }
+
+      // Gabriel-like neighbor graph (fast exact topological dual without spurious cross-edges)
+      for (let i = 0; i < n; i++) {
+        const ci = cells[i];
+        for (let j = i + 1; j < n; j++) {
+          const cj = cells[j];
+          const dx = cj.x - ci.x;
+          const dy = cj.y - ci.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > maxEdge * maxEdge) continue;
+
+          // Gabriel circle check: no third cell strictly inside diameter circle
+          const mx = 0.5 * (ci.x + cj.x);
+          const my = 0.5 * (ci.y + cj.y);
+          const r2 = 0.25 * d2 * 0.92;
+          let blocked = false;
+          for (let k = 0; k < n; k++) {
+            if (k === i || k === j) continue;
+            const dkx = cells[k].x - mx;
+            const dky = cells[k].y - my;
+            if (dkx * dkx + dky * dky < r2) {
+              blocked = true;
+              break;
+            }
+          }
+          if (!blocked) {
+            const key = ci.id < cj.id ? `${ci.id}-${cj.id}` : `${cj.id}-${ci.id}`;
+            newSet.add(key);
+            newEdges.push({ i, j, dist: Math.sqrt(d2), gj: 0.9 });
+            ci.degree++;
+            cj.degree++;
+          }
+        }
+      }
+
+      if (countT1 && prevEdgeSet.size > 0) {
+        let gained = 0;
+        let lost = 0;
+        for (const k of newSet) if (!prevEdgeSet.has(k)) gained++;
+        for (const k of prevEdgeSet) if (!newSet.has(k)) lost++;
+        const flips = Math.min(gained, lost);
+        if (flips > 0) totalT1 += flips;
+      }
+      prevEdgeSet = newSet;
+      edges = newEdges;
+    }
+
+    function stepSimulation(dt) {
+      const n = cells.length;
+      if (n < 3) return;
+
+      const piezoGain = parseFloat(slPiezo.value);
+      const galvGain = parseFloat(slGalv.value);
+      const mitosisThresh = parseFloat(slMitosis.value);
+      const allowMitosis = chkMitosis.checked;
+
+      // 1. Compute strain & Piezo1 stretch activation
+      const edgeStrainSum = new Float64Array(n);
+      for (let e = 0; e < edges.length; e++) {
+        const ed = edges[e];
+        const s = (ed.dist - REST_LEN) / REST_LEN;
+        edgeStrainSum[ed.i] += s;
+        edgeStrainSum[ed.j] += s;
+      }
+
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        const avgE = c.degree > 0 ? edgeStrainSum[i] / c.degree : 0.25;
+        c.isMargin = c.degree <= 4;
+        // Exposed wound/margin cells feel cortical tension
+        const marginTension = c.isMargin ? 0.14 * (5 - c.degree) : 0;
+        c.strain = Math.max(-0.2, avgE + marginTension);
+        const z = (c.strain - 0.10) / 0.055;
+        const pOpen = 1 / (1 + Math.exp(-z));
+        c.piezo = 1.0 + piezoGain * pOpen;
+        if (c.flash > 0) c.flash = Math.max(0, c.flash - dt * 1.4);
+        if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
+      }
+
+      // 2. Bioelectric update (GHK resting + Piezo1 Na+ influx + Harris voltage-gated GJ)
+      const dVm = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = cells[i];
+        const gNa = 0.08 * c.dmNa * c.piezo;
+        const gK = 0.85;
+        const vTarget = (gNa * 45 + gK * (-74)) / (gNa + gK);
+        dVm[i] += 2.2 * (vTarget - c.vm);
+      }
+
+      let gjSum = 0;
+      for (let e = 0; e < edges.length; e++) {
+        const ed = edges[e];
+        const ci = cells[ed.i];
+        const cj = cells[ed.j];
+        const dv = cj.vm - ci.vm;
+        // Harris voltage-gated GJ conductance
+        const gjInf = 0.10 + 0.90 / (1 + Math.exp((Math.abs(dv) - 22) / 6));
+        ed.gj += (gjInf - ed.gj) * Math.min(1, dt * 4.0);
+        gjSum += ed.gj;
+        const flux = 1.65 * ed.gj * dv;
+        dVm[ed.i] += flux;
+        dVm[ed.j] -= flux;
+      }
+
+      for (let i = 0; i < n; i++) {
+        cells[i].vm = Math.max(-85, Math.min(10, cells[i].vm + dVm[i] * dt));
+      }
+
+      // 3. Active vertex-model mechanical forces + galvanotaxis
+      const fx = new Float64Array(n);
+      const fy = new Float64Array(n);
+
+      for (let e = 0; e < edges.length; e++) {
+        const ed = edges[e];
+        const ci = cells[ed.i];
+        const cj = cells[ed.j];
+        const dx = cj.x - ci.x;
+        const dy = cj.y - ci.y;
+        const d = Math.hypot(dx, dy) || 1e-6;
+        const ux = dx / d;
+        const uy = dy / d;
+
+        // Depolarized swelling shifts preferred spacing
+        const depol = 0.5 * (Math.tanh((ci.vm + 45) / 22) + Math.tanh((cj.vm + 45) / 22));
+        const l0 = REST_LEN * (1.0 + 0.16 * depol);
+        const fSpring = 2.6 * (d - l0);
+
+        // Galvanotaxis: cells migrate toward depolarized wound/blastema regions
+        const fGalv = galvGain * 0.42 * (cj.vm - ci.vm);
+
+        const fTot = fSpring + fGalv;
+        fx[ed.i] += fTot * ux;
+        fy[ed.i] += fTot * uy;
+        fx[ed.j] -= fTot * ux;
+        fy[ed.j] -= fTot * uy;
+      }
+
+      // Short-range steric repulsion + gentle centering cohesion
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const cx = rect.width * 0.5;
+      const cy = rect.height * 0.5;
+      const rCut = REST_LEN * 0.92;
+
+      for (let i = 0; i < n; i++) {
+        const ci = cells[i];
+        for (let j = i + 1; j < n; j++) {
+          const cj = cells[j];
+          const dx = cj.x - ci.x;
+          const dy = cj.y - ci.y;
+          const d = Math.hypot(dx, dy) || 1e-6;
+          if (d < rCut) {
+            const rep = 8.5 * (rCut - d);
+            const ux = dx / d;
+            const uy = dy / d;
+            fx[i] -= rep * ux;
+            fy[i] -= rep * uy;
+            fx[j] += rep * ux;
+            fy[j] += rep * uy;
+          }
+        }
+        // Subtle homeostatic boundary containment
+        fx[i] += 0.04 * (cx - ci.x);
+        fy[i] += 0.04 * (cy - ci.y);
+      }
+
+      for (let i = 0; i < n; i++) {
+        const maxStep = 2.4;
+        let dx = fx[i] * dt * 0.55;
+        let dy = fy[i] * dt * 0.55;
+        const mag = Math.hypot(dx, dy);
+        if (mag > maxStep) {
+          dx = (dx / mag) * maxStep;
+          dy = (dy / mag) * maxStep;
+        }
+        cells[i].x = Math.max(26, Math.min(rect.width - 26, cells[i].x + dx));
+        cells[i].y = Math.max(26, Math.min(rect.height - 26, cells[i].y + dy));
+      }
+
+      // 4. Depolarization-gated mitosis
+      if (allowMitosis && cells.length < MAX_CELLS) {
+        let dividedThisStep = 0;
+        const snapshotLen = cells.length;
+        for (let i = 0; i < snapshotLen && dividedThisStep < 2 && cells.length < MAX_CELLS; i++) {
+          const c = cells[i];
+          if (c.cooldown <= 0 && c.vm >= mitosisThresh && (c.isMargin || c.strain > 0.04)) {
+            if (Math.random() < dt * 0.55) {
+              const ang = Math.random() * Math.PI * 2;
+              const off = R_CELL * 0.42;
+              const px = c.x;
+              const py = c.y;
+              c.x = px - Math.cos(ang) * off;
+              c.y = py - Math.sin(ang) * off;
+              c.cooldown = 3.2;
+              c.flash = 1.0;
+
+              cells.push({
+                id: nextId++,
+                x: px + Math.cos(ang) * off,
+                y: py + Math.sin(ang) * off,
+                vx: 0,
+                vy: 0,
+                vm: c.vm,
+                dmNa: Math.max(1.0, c.dmNa * 0.85),
+                strain: c.strain * 0.5,
+                piezo: c.piezo,
+                degree: c.degree,
+                isMargin: c.isMargin,
+                flash: 1.0,
+                cooldown: 3.2,
+              });
+              totalDivisions++;
+              dividedThisStep++;
+            }
+          }
+        }
+      }
+
+      rebuildTopology(true);
+      simTime += dt;
+
+      // Update telemetry DOM
+      let vSum = 0, vMax = -100, piezoCount = 0, marginCount = 0;
+      for (const c of cells) {
+        vSum += c.vm;
+        if (c.vm > vMax) vMax = c.vm;
+        if (c.piezo > 1.8) piezoCount++;
+        if (c.isMargin) marginCount++;
+      }
+      document.getElementById("statTime").textContent = simTime.toFixed(2);
+      document.getElementById("statCells").textContent = cells.length;
+      document.getElementById("statEdges").textContent = edges.length;
+      document.getElementById("telMeanV").textContent = `${(vSum / cells.length).toFixed(1)} mV`;
+      document.getElementById("telMaxV").textContent = `${vMax.toFixed(1)} mV`;
+      document.getElementById("telDivs").textContent = totalDivisions;
+      document.getElementById("telT1").textContent = totalT1;
+      document.getElementById("telPiezoCells").textContent = piezoCount;
+      document.getElementById("telMargin").textContent = marginCount;
+      document.getElementById("telGJ").textContent = edges.length > 0 ? (gjSum / edges.length).toFixed(2) : "0.00";
+      document.getElementById("telAblated").textContent = totalAblated;
+    }
+
+    // Half-plane Voronoi polygon clipping for crisp epithelial cells
+    function computeCellPolygon(idx) {
+      const ci = cells[idx];
+      const rad = R_CELL * 1.18;
+      let poly = [];
+      const sides = 10;
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * Math.PI * 2;
+        poly.push([ci.x + rad * Math.cos(a), ci.y + rad * Math.sin(a)]);
+      }
+
+      const clipDist = REST_LEN * 1.65;
+      for (let j = 0; j < cells.length; j++) {
+        if (j === idx) continue;
+        const cj = cells[j];
+        const dx = cj.x - ci.x;
+        const dy = cj.y - ci.y;
+        if (dx * dx + dy * dy > clipDist * clipDist) continue;
+        const mx = 0.5 * (ci.x + cj.x);
+        const my = 0.5 * (ci.y + cj.y);
+
+        // Keep points where (p - m) . (cj - ci) <= 0
+        const nextPoly = [];
+        for (let p = 0; p < poly.length; p++) {
+          const a = poly[p];
+          const b = poly[(p + 1) % poly.length];
+          const da = (a[0] - mx) * dx + (a[1] - my) * dy;
+          const db = (b[0] - mx) * dx + (b[1] - my) * dy;
+          if (da <= 0) {
+            nextPoly.push(a);
+            if (db > 0) {
+              const t = da / (da - db);
+              nextPoly.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+            }
+          } else if (db <= 0) {
+            const t = da / (da - db);
+            nextPoly.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+          }
+        }
+        poly = nextPoly;
+        if (poly.length < 3) break;
+      }
+      return poly;
+    }
+
+    function render() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      // Subtle background grid
+      ctx.strokeStyle = "rgba(30, 41, 59, 0.35)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < rect.width; x += 40) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, rect.height); ctx.stroke();
+      }
+      for (let y = 0; y < rect.height; y += 40) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(rect.width, y); ctx.stroke();
+      }
+
+      const showPiezo = chkPiezoHalo.checked;
+      const showGraph = chkGraph.checked;
+
+      // Draw Voronoi polygons
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        const poly = computeCellPolygon(i);
+        if (poly.length < 3) continue;
+
+        ctx.beginPath();
+        ctx.moveTo(poly[0][0], poly[0][1]);
+        for (let k = 1; k < poly.length; k++) ctx.lineTo(poly[k][0], poly[k][1]);
+        ctx.closePath();
+
+        ctx.fillStyle = vmemToColor(c.vm);
+        ctx.fill();
+
+        if (showPiezo && c.piezo > 1.8) {
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.92)";
+          ctx.lineWidth = 2.4;
+        } else {
+          ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.lineWidth = 1.4;
+        }
+        ctx.stroke();
+
+        // Mitosis flash ring
+        if (c.flash > 0.05) {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, R_CELL * (0.65 + (1 - c.flash) * 0.7), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(110, 231, 183, ${c.flash.toFixed(2)})`;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+      }
+
+      // Draw dynamic Delaunay gap-junction graph
+      if (showGraph) {
+        for (let e = 0; e < edges.length; e++) {
+          const ed = edges[e];
+          const ci = cells[ed.i];
+          const cj = cells[ed.j];
+          ctx.beginPath();
+          ctx.moveTo(ci.x, ci.y);
+          ctx.lineTo(cj.x, cj.y);
+          ctx.strokeStyle = `rgba(226, 232, 240, ${(0.12 + 0.35 * ed.gj).toFixed(2)})`;
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+      }
+    }
+
+    function applyCanvasTool(ev) {
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      const brushR = activeTool === "scalpel" ? 36 : 44;
+
+      if (activeTool === "scalpel") {
+        const before = cells.length;
+        const kept = cells.filter(c => Math.hypot(c.x - mx, c.y - my) > brushR);
+        if (kept.length >= 6 && kept.length < before) {
+          totalAblated += before - kept.length;
+          cells = kept;
+          rebuildTopology(false);
+        }
+      } else if (activeTool === "depol") {
+        for (const c of cells) {
+          if (Math.hypot(c.x - mx, c.y - my) <= brushR) {
+            c.vm = -16;
+            c.dmNa = 7.0;
+          }
+        }
+      } else if (activeTool === "hyper") {
+        for (const c of cells) {
+          if (Math.hypot(c.x - mx, c.y - my) <= brushR) {
+            c.vm = -76;
+            c.dmNa = 0.7;
+          }
+        }
+      }
+    }
+
+    canvas.addEventListener("pointerdown", (e) => { pointerDown = true; applyCanvasTool(e); });
+    canvas.addEventListener("pointermove", (e) => { if (pointerDown) applyCanvasTool(e); });
+    window.addEventListener("pointerup", () => { pointerDown = false; });
+
+    document.getElementById("btnPause").addEventListener("click", (e) => {
+      paused = !paused;
+      e.target.textContent = paused ? "Resume" : "Pause";
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => buildHexTissue(scenario));
+
+    document.getElementById("btnPunchWound").addEventListener("click", () => {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const cx = rect.width * 0.5 + (Math.random() - 0.5) * 60;
+      const cy = rect.height * 0.5 + (Math.random() - 0.5) * 60;
+      const before = cells.length;
+      const kept = cells.filter(c => Math.hypot(c.x - cx, c.y - cy) > 48);
+      if (kept.length >= 6) {
+        totalAblated += before - kept.length;
+        cells = kept;
+        rebuildTopology(false);
+      }
+    });
+
+    const scenarioNames = {
+      wound: "Wound Healing",
+      planarian: "Planarian Regen",
+      tumor: "Tumor Budding",
+    };
+
+    document.querySelectorAll(".scenario-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".scenario-btn").forEach(b => b.classList.remove("btn-active"));
+        btn.classList.add("btn-active");
+        scenario = btn.dataset.scenario;
+        document.getElementById("telScenario").textContent = scenarioNames[scenario];
+        buildHexTissue(scenario);
+      });
+    });
+
+    const toolHints = {
+      scalpel: "Click or drag on the tissue to surgically ablate cells and trigger Piezo1 wound-edge depolarization.",
+      depol: "Paint localized Na+ depolarization to induce cell swelling, mitotic budding, and T1 rearrangements.",
+      hyper: "Paint Kir2.1 hyperpolarization to clamp cells to -76 mV and suppress proliferation.",
+    };
+
+    document.querySelectorAll(".tool-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tool-btn").forEach(b => b.classList.remove("btn-active"));
+        btn.classList.add("btn-active");
+        activeTool = btn.dataset.tool;
+        document.getElementById("toolHint").textContent = toolHints[activeTool];
+      });
+    });
+
+    slPiezo.addEventListener("input", () => { document.getElementById("lblPiezo").textContent = `${parseFloat(slPiezo.value).toFixed(1)}×`; });
+    slGalv.addEventListener("input", () => { document.getElementById("lblGalv").textContent = `${parseFloat(slGalv.value).toFixed(1)}×`; });
+    slMitosis.addEventListener("input", () => { document.getElementById("lblMitosis").textContent = `${slMitosis.value} mV`; });
+
+    window.addEventListener("resize", () => { resizeCanvas(); render(); });
+
+    function loop() {
+      if (!paused) {
+        stepSimulation(0.032);
+      }
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    resizeCanvas();
+    buildHexTissue("wound");
+    // Advance 20 ticks initially so the opening frame already shows active Piezo1 wound-edge depolarization
+    for (let k = 0; k < 20; k++) stepSimulation(0.032);
+    render();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
