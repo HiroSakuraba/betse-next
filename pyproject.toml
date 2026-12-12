@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 [project]
 name = "betse-next"
-version = "0.1.0"
+version = "0.2.0"
 description = "Differentiable JAX-accelerated Discrete Exterior Calculus (DEC) bioelectric tissue simulator validated against BETSE."
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "BSD-2-Clause"}
+license = {text = "MIT"}
 dependencies = [
     "numpy>=2.0",
     "scipy>=1.14",
@@ -17,10 +17,15 @@ dependencies = [
     "pydantic>=2.7",
     "zarr>=3.0",
     "gymnasium>=1.0",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+spatial = ["h5py>=3.10"]
+
+[project.scripts]
+betse-next = "betse_next.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -524,5 +524,33 @@
       rafId = requestAnimationFrame(animate);
     };
   </script>
+
+<!-- Unified betse_next Live Binary WebSocket Bridge Connector -->
+<script src="./betse_bridge_client.js"></script>
+<div id="betseLiveDock" style="position:fixed;right:12px;bottom:12px;z-index:9999;background:rgba(15,23,42,0.92);border:1px solid #334155;border-radius:10px;padding:6px 10px;display:flex;align-items:center;gap:6px;font:12px/1.2 ui-monospace,monospace;color:#e2e8f0;box-shadow:0 6px 20px rgba(0,0,0,0.45);">
+  <span id="betseLiveDot" style="width:8px;height:8px;border-radius:50%;background:#f59e0b;display:inline-block;"></span>
+  <input id="betseLiveUrl" value="ws://127.0.0.1:8765" style="background:#020617;color:#e2e8f0;border:1px solid #475569;border-radius:5px;padding:2px 6px;width:150px;font:11px ui-monospace,monospace;" />
+  <button id="betseLiveBtn" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:3px 8px;cursor:pointer;font:11px ui-sans-serif,system-ui;">Live WS</button>
+  <span id="betseLiveStat" style="color:#94a3b8;font-size:11px;">offline</span>
+</div>
+<script>
+(function(){
+  const btn=document.getElementById("betseLiveBtn"), urlEl=document.getElementById("betseLiveUrl"),
+        dot=document.getElementById("betseLiveDot"), stat=document.getElementById("betseLiveStat");
+  let client=null;
+  btn.addEventListener("click",()=>{
+    if(client){ client.close(); client=null; dot.style.background="#f59e0b"; stat.textContent="offline"; btn.textContent="Live WS"; return; }
+    if(!window.BetseBridgeClient){ stat.textContent="no client"; return; }
+    client=new window.BetseBridgeClient(urlEl.value.trim(),{
+      onOpen:()=>{ dot.style.background="#10b981"; stat.textContent="connected"; btn.textContent="Disconnect"; client.send({cmd:"set_format",format:"binary"}); },
+      onClose:()=>{ dot.style.background="#f59e0b"; stat.textContent="offline"; btn.textContent="Live WS"; client=null; },
+      onFrame:(f)=>{ stat.textContent=`t=${f.t.toFixed(2)}s · ${f.mean_vmem_mV.toFixed(1)} mV`; window.dispatchEvent(new CustomEvent("betse:frame",{detail:f})); },
+      onGeometry:(g)=>{ window.dispatchEvent(new CustomEvent("betse:geometry",{detail:g})); }
+    });
+    client.connect();
+  });
+})();
+</script>
+
 </body>
 </html>

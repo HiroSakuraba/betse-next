@@ -16,7 +16,8 @@ from betse_next.atlas_importer import (
     import_trimmed_means_csv,
     load_mini_atlas_presets,
 )
-from betse_next.bridge import LiveSimulationBridge
+from betse_next.betse_yaml import import_betse_yaml
+from betse_next.bridge import LiveSimulationBridge, pack_binary_frame
 from betse_next.calcium import (
     CalciumConfig,
     CalciumState,
@@ -108,6 +109,11 @@ from betse_next.solver import (
     run_parameter_sweep,
     run_simulation,
 )
+from betse_next.spatial_importer import (
+    build_spatial_tissue_from_arrays,
+    import_anndata_spatial,
+    import_spatial_csv,
+)
 from betse_next.storage import (
     StreamingZarrWriter,
     load_trajectory_zarr,
@@ -184,6 +190,7 @@ __all__ = [
     "build_gnn_node_features",
     "build_heterogeneous_tissue",
     "build_organoid_sphere",
+    "build_spatial_tissue_from_arrays",
     "build_tumor_in_epithelium",
     "build_voronoi_from_points",
     "build_voronoi_tissue",
@@ -199,6 +206,9 @@ __all__ = [
     "get_mini_atlas_preset",
     "grn_feedback_dm_scale",
     "harris_gj_step",
+    "import_anndata_spatial",
+    "import_betse_yaml",
+    "import_spatial_csv",
     "import_trimmed_means_csv",
     "init_calcium_state",
     "init_channel_state",
@@ -210,6 +220,7 @@ __all__ = [
     "load_sbml_network",
     "load_trajectory_zarr",
     "optimize_bioelectric_pattern",
+    "pack_binary_frame",
     "piezo1_dm_modulation",
     "planarian_ap_polarity_grn",
     "pump_nak_atp",

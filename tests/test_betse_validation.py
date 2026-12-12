@@ -1113,3 +1113,217 @@ def test_mesh_agnostic_gnn_surrogate_zero_shot_generalization():
     )
     assert np.all(np.isfinite(np.asarray(g_x)))
     assert float(np.linalg.norm(np.asarray(g_x))) > 1e-6
+
+
+def test_spatial_transcriptomics_csv_and_anndata_zarr_importer(tmp_path):
+    """Verify empirical MERFISH/Visium CSV & AnnData Zarr ingestion into HeterogeneousTissue."""
+    import zarr
+    from betse_next import (
+        import_anndata_spatial,
+        import_spatial_csv,
+        run_simulation,
+        summarize_by_cell_type,
+    )
+
+    # 1. Generate realistic empirical 2D coordinates (irregular hex tissue, 25 cells)
+    rng = np.random.default_rng(40)
+    pts = []
+    ctypes = []
+    rows = ["x,y,cell_type,Scn1a,Kcnb1,Kcnj10,Kcnk1,Nalcn,Atp1a1,Gja1,Gjd2"]
+    for i in range(5):
+        for j in range(5):
+            x = i * 14.0 + rng.uniform(-1.5, 1.5)
+            y = j * 14.0 + rng.uniform(-1.5, 1.5)
+            pts.append([x, y])
+            if (i + j) % 3 == 0:
+                ctypes.append("Astrocyte")
+                rows.append(f"{x:.2f},{y:.2f},Astrocyte,0.0,0.5,8.5,5.0,2.5,7.2,8.8,0.0")
+            else:
+                ctypes.append("L5_IT_Neuron")
+                rows.append(f"{x:.2f},{y:.2f},L5_IT_Neuron,7.5,6.8,0.4,1.2,4.8,6.8,0.1,1.0")
+
+    csv_path = tmp_path / "merfish_slice.csv"
+    csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+    het_csv = import_spatial_csv(csv_path)
+    assert het_csv.mesh.n_cells == 25
+    assert het_csv.mesh.n_edges > 30
+    cfg = het_csv.config.model_copy(deep=True)
+    cfg.solver.total_time = 0.15
+    cfg.solver.sample_every = 15
+    res = run_simulation(cfg, het_csv.mesh, controls=het_csv.controls, init_state=het_csv.init_state)
+    summary = summarize_by_cell_type(het_csv, res.vmem[-1] * 1e3)
+    assert "spatial_astrocyte" in summary and "spatial_l5_it_neuron" in summary
+    assert summary["spatial_astrocyte"]["mean_vmem_mV"] < summary["spatial_l5_it_neuron"]["mean_vmem_mV"]
+
+    # 2. AnnData Zarr store (.zarr) with obsm/spatial, X, var/_index, obs/cell_type
+    ad_path = tmp_path / "visium_slice.zarr"
+    root = zarr.open_group(str(ad_path), mode="w")
+    root.create_group("obsm").create_array("spatial", data=np.asarray(pts, dtype=np.float64))
+    genes = ["Scn1a", "Kcnb1", "Kcnj10", "Kcnk1", "Nalcn", "Atp1a1", "Gja1", "Gjd2"]
+    X = np.array(
+        [
+            [0.0, 0.5, 8.5, 5.0, 2.5, 7.2, 8.8, 0.0] if ct == "Astrocyte" else [7.5, 6.8, 0.4, 1.2, 4.8, 6.8, 0.1, 1.0]
+            for ct in ctypes
+        ],
+        dtype=np.float64,
+    )
+    root.create_array("X", data=X)
+    root.create_group("var").create_array("_index", data=np.asarray(genes, dtype=str))
+    root.create_group("obs").create_array("cell_type", data=np.asarray(ctypes, dtype=str))
+
+    het_ad = import_anndata_spatial(ad_path)
+    assert het_ad.mesh.n_cells == 25
+    assert set(het_ad.cell_types) == {"spatial_astrocyte", "spatial_l5_it_neuron"}
+
+
+def test_legacy_betse_sim_config_yaml_importer(tmp_path):
+    """Verify legacy Levin Lab BETSE sim_config.yaml translates cleanly into SimulationConfig."""
+    from betse_next import build_voronoi_tissue, import_betse_yaml, run_simulation
+
+    yaml_text = """
+general options:
+  simulate extracellular spaces: true
+  T: 308.0
+world options:
+  world size: 80.0e-6
+  cell radius: 5.0e-6
+  cell height: 10.0e-6
+  cell lattice disorder: 0.20
+sim time settings:
+  time step: 5.0e-3
+  total time: 0.15
+  sampling rate: 0.05
+variable settings:
+  membrane capacitance: 0.020
+  default membrane diffusion:
+    Dm_Na: 1.2e-18
+    Dm_K: 1.8e-17
+    Dm_Cl: 2.0e-18
+    Dm_M: 1.0e-18
+  gap junctions:
+    gap junction surface area: 1.5e-7
+    gj_vthresh: 38.0
+    gj_vgrad: 14.0
+    gj_min: 0.04
+  pump:
+    NaK-ATPase: 1.2e-7
+"""
+    yml_file = tmp_path / "sim_config.yaml"
+    yml_file.write_text(yaml_text, encoding="utf-8")
+
+    cfg = import_betse_yaml(yml_file)
+    assert cfg.ecm.enabled is True
+    assert abs(cfg.constants.T - 308.0) < 1e-9
+    assert abs(cfg.constants.cm - 0.020) < 1e-9
+    assert abs(cfg.ions.Dm[0] - 1.2e-18) < 1e-24
+    assert abs(cfg.gj.gj_vthresh - 0.038) < 1e-9
+    assert abs(cfg.pump.alpha_NaK - 1.2e-7) < 1e-14
+
+    mesh = build_voronoi_tissue(cfg.tissue)
+    res = run_simulation(cfg, mesh)
+    assert np.all(np.isfinite(res.vmem))
+
+
+def test_binary_websocket_float32_frame_streaming():
+    """Verify RFC 6455 binary Float32Array (BTNX) frame streaming and runtime format switching."""
+    import asyncio
+    import base64
+    import json
+    import os
+    import struct
+    from betse_next import (
+        LiveSimulationBridge,
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+    )
+
+    async def _run_binary():
+        cfg = SimulationConfig(
+            tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=41),
+            solver=SolverConfig(dt=5e-3, total_time=0.2),
+        )
+        mesh = build_voronoi_tissue(cfg.tissue)
+        bridge = LiveSimulationBridge(cfg, mesh, steps_per_frame=2, binary_frames=True, frame_interval_s=0.01)
+        server = await bridge.serve(host="127.0.0.1", port=0)
+        port = server.sockets[0].getsockname()[1]
+
+        async def _recv_raw_frame(reader: asyncio.StreamReader) -> tuple[int, bytes]:
+            hdr = await reader.readexactly(2)
+            opcode = hdr[0] & 0x0F
+            length = hdr[1] & 0x7F
+            if length == 126:
+                length = struct.unpack("!H", await reader.readexactly(2))[0]
+            elif length == 127:
+                length = struct.unpack("!Q", await reader.readexactly(8))[0]
+            return opcode, await reader.readexactly(length)
+
+        try:
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            key = base64.b64encode(os.urandom(16)).decode("ascii")
+            req = (
+                f"GET / HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{port}\r\n"
+                f"Upgrade: websocket\r\n"
+                f"Connection: Upgrade\r\n"
+                f"Sec-WebSocket-Key: {key}\r\n"
+                f"Sec-WebSocket-Version: 13\r\n\r\n"
+            )
+            writer.write(req.encode("ascii"))
+            await writer.drain()
+            resp = await reader.readuntil(b"\r\n\r\n")
+            assert b"101 Switching Protocols" in resp
+
+            # 1st frame: JSON geometry (opcode=0x1)
+            op0, pay0 = await _recv_raw_frame(reader)
+            assert op0 == 0x1
+            geom = json.loads(pay0.decode("utf-8"))
+            assert geom["binary_frames"] is True
+            assert geom["n_cells"] == mesh.n_cells
+
+            # 2nd frame: Binary Float32Array telemetry (opcode=0x2)
+            op1, pay1 = await _recv_raw_frame(reader)
+            assert op1 == 0x2
+            assert len(pay1) == 16 + 8 * mesh.n_cells
+            magic, n_cells, t_val, flags = struct.unpack("<4sIfI", pay1[:16])
+            assert magic == b"BTNX"
+            assert n_cells == mesh.n_cells
+            assert t_val > 0.0
+            assert flags == 0
+            vm32 = np.frombuffer(pay1[16 : 16 + 4 * n_cells], dtype="<f4")
+            ko32 = np.frombuffer(pay1[16 + 4 * n_cells :], dtype="<f4")
+            assert np.all(np.isfinite(vm32)) and np.all(np.isfinite(ko32))
+
+            writer.close()
+            await writer.wait_closed()
+        finally:
+            server.close()
+            await server.wait_closed()
+
+    asyncio.run(_run_binary())
+
+
+def test_cli_entry_point_commands(tmp_path, capsys):
+    """Verify betse-next CLI subcommands (list-presets, run --adaptive, sweep, import-yaml)."""
+    import json
+    from betse_next.cli import main as cli_main
+
+    assert cli_main(["list-presets"]) == 0
+    out = capsys.readouterr().out
+    assert "mammalian_epithelium" in out and "m1_it" in out
+
+    assert cli_main(["run", "--preset", "mammalian_epithelium", "--nx", "5", "--ny", "5", "--time", "0.1", "--adaptive"]) == 0
+    run_info = json.loads(capsys.readouterr().out)
+    assert run_info["n_cells"] > 10 and run_info["n_accepted"] >= 1
+
+    assert cli_main(["sweep", "--samples", "4", "--method", "lhs", "--steps", "10"]) == 0
+    sw_info = json.loads(capsys.readouterr().out)
+    assert sw_info["samples"] == 4 and sw_info["method"] == "lhs"
+
+    yml_file = tmp_path / "mini.yaml"
+    yml_file.write_text("world options:\n  world size: 60.0e-6\n", encoding="utf-8")
+    out_json = tmp_path / "cfg.json"
+    assert cli_main(["import-yaml", str(yml_file), "--out-json", str(out_json)]) == 0
+    assert out_json.exists()

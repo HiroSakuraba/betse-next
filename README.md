@@ -32,3 +32,11 @@ pytest -v
 - **Pure-JAX XLA & Differentiable Adaptive Stepping (`betse_next/adaptive.py`)**: `run_jax_adaptive_simulation` (`jax.lax.while_loop`) and `jax.checkpoint`-rematerialized `run_differentiable_adaptive_scan` for reverse-mode `jax.grad` through adaptive trajectories.
 - **Jacobi-Preconditioned ECM Poisson Solver (`betse_next/ecm.py`)**: Matrix-free $O(E)$ diagonal preconditioning (`solve_ecm_potential`, `solve_ecm_potential_with_stats`).
 - **Mesh-Agnostic GNN Surrogate (`betse_next/surrogate.py`)**: Pure-JAX 2-layer message-passing `BioelectricGNNSurrogate` with zero-shot generalization across unseen mesh sizes/topologies and exact `jax.grad`.
+
+
+## Spatial Transcriptomics, BETSE YAML, Binary WebSocket Bridge & CLI/CI
+
+- **Spatial Transcriptomics Importer (`betse_next/spatial_importer.py`)**: Ingest real `(x, y)` coordinates, cell-type labels, and per-cell ion-channel expression from `.h5ad` (AnnData HDF5), AnnData `.zarr`, or MERFISH/Visium CSV/TSV files directly into empirical Voronoi `HeterogeneousTissue` models (`import_anndata_spatial`, `import_spatial_csv`).
+- **Legacy BETSE YAML Importer (`betse_next/betse_yaml.py`)**: Safely translates Levin Lab `sim_config.yaml` files via `yaml.safe_load` into typed `SimulationConfig` objects (`import_betse_yaml`).
+- **Binary `Float32Array` WebSocket Bridge (`betse_next/bridge.py`, `viewers/betse_bridge_client.js`)**: Streams compact `BTNX` binary frames (`16 + 8*N` bytes, 60 FPS at 5,000+ cells) with runtime Binary/JSON toggling, wired into the Live Bridge, 3D, Morphogenesis, and Neuro-Glial viewers.
+- **CLI & GitHub Actions CI (`betse_next/cli.py`, `.github/workflows/ci.yml`)**: `betse-next list-presets | run | sweep | serve | import-yaml` plus automated Python 3.11/3.12 CI testing.
