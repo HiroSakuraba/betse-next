@@ -54,6 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--stream-zarr", type=str, default=None, help="Stream trajectory directly to Zarr v3 store.")
     p_run.add_argument("--out", type=str, default=None, help="Save trajectory to Zarr v3 store.")
 
+    p_wound = sub.add_parser("wound-replay", help="Run and export a paired wound study as offline HTML.")
+    p_wound.add_argument("--out", type=Path, required=True, help="Output HTML path.")
+    p_wound.add_argument("--seed", type=int, default=11)
+    p_wound.add_argument("--epochs", type=int, default=20, help="Number of post-cut frames per condition.")
+
     # sweep
     p_sw = sub.add_parser("sweep", help="Run a parallel Sobol/LHS QMC parameter sweep via jax.vmap.")
     p_sw.add_argument("--preset", default="default", help="Preset name.")
@@ -124,6 +129,17 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
         )
+        return 0
+
+    if args.command == "wound-replay":
+        from betse_next.wound_replay import write_wound_replay
+
+        if args.seed < 0 or args.epochs < 1:
+            parser.error("wound-replay requires a nonnegative seed and at least one epoch")
+        replay = write_wound_replay(args.out, seed=args.seed, epochs=args.epochs)
+        print(json.dumps({"output": str(args.out), "cut_cells": replay["cut_cells"],
+                          "conditions": [run["label"] for run in replay["runs"]],
+                          "frames_per_condition": args.epochs + 1}))
         return 0
 
     if args.command == "serve":

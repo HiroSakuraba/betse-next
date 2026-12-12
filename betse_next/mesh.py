@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import numpy as np
-from scipy.spatial import Delaunay, Voronoi
+from scipy.spatial import Delaunay, Voronoi, cKDTree
 from scipy import sparse
 
 from betse_next.config import TissueConfig
@@ -36,6 +36,8 @@ class TissueMesh:
 
     # Precomputed Voronoi polygons for visualization (list of (K_i, 2) float64 arrays)
     polygons: tuple[np.ndarray, ...]
+    wound_sites: np.ndarray | None = None  # centers of excised cells [m]
+    junction_contact: np.ndarray | None = None  # (E,) living membrane contact
 
     @property
     def n_cells(self) -> int:
@@ -44,6 +46,12 @@ class TissueMesh:
     @property
     def n_edges(self) -> int:
         return int(self.edge_src.shape[0])
+
+    @property
+    def contact_mask(self) -> np.ndarray:
+        if self.junction_contact is None:
+            return np.ones(self.n_edges, dtype=bool)
+        return self.junction_contact
 
     def coboundary_d0(self) -> sparse.csr_matrix:
         """Sparse DEC coboundary operator d0: 0-cochains (cells) -> 1-cochains (edges).
@@ -84,6 +92,8 @@ def build_voronoi_from_points(
     cell_radius: float = 5.0e-6,
     cell_height: float = 10.0e-6,
     max_edge_factor: float = 3.2,
+    *,
+    wound_sites: np.ndarray | None = None,
 ) -> TissueMesh:
     """Build a 2D Voronoi/Delaunay DEC mesh from arbitrary (N, 2) cell centers.
 
@@ -175,6 +185,24 @@ def build_voronoi_from_points(
     cell_vol = cell_area * float(cell_height)
     cell_sa = cell_perim * float(cell_height)
 
+    junction_contact = None
+    if wound_sites is not None and len(wound_sites):
+        wound_sites = np.asarray(wound_sites, dtype=np.float64)
+        wound_tree = cKDTree(wound_sites)
+        is_boundary |= wound_tree.query(pts)[0] <= 2.5 * r
+        junction_contact = np.ones(len(edge_src), dtype=bool)
+        # Long edges can carry interstitial flow across the wound. Living membranes
+        # can couple again when cells approach within one nominal cell diameter.
+        for edge in np.flatnonzero(edge_len > 2.0 * r):
+            start, end = pts[edge_src[edge]], pts[edge_dst[edge]]
+            segment = end - start
+            nearby = wound_tree.query_ball_point((start + end) / 2, edge_len[edge] / 2 + r)
+            if nearby:
+                offset = wound_sites[nearby] - start
+                fraction = np.clip(offset @ segment / (edge_len[edge] ** 2), 0.0, 1.0)
+                separation = np.linalg.norm(offset - fraction[:, None] * segment, axis=1)
+                junction_contact[edge] = np.all(separation >= r)
+
     return TissueMesh(
         cell_xy=pts,
         cell_area=cell_area,
@@ -187,6 +215,8 @@ def build_voronoi_from_points(
         dual_len=dual_len,
         edge_area=edge_area,
         polygons=tuple(polygons),
+        wound_sites=wound_sites,
+        junction_contact=junction_contact,
     )
 
 
