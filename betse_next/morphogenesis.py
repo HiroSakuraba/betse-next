@@ -10,7 +10,7 @@ Implements bi-directional mechano-bioelectric coupling:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 import jax
 import jax.numpy as jnp
@@ -18,7 +18,6 @@ import numpy as np
 
 jax.config.update("jax_enable_x64", True)
 
-from betse_next.channels import ChannelState
 from betse_next.config import MorphogenesisConfig, SimulationConfig
 from betse_next.mesh import TissueMesh, build_voronoi_from_points
 from betse_next.physics import (
@@ -47,6 +46,8 @@ class MorphogenesisTrajectory:
     n_cells: list[int]              # cell count per epoch
     mech_energy: list[float]        # vertex mechanical energy per epoch
     final_state: SimState
+    extracellular: list[np.ndarray] = field(default_factory=list)  # (n_ions, N_k) [mM]
+    removed_ions: list[np.ndarray] = field(default_factory=list)  # ions removed at each ablation [mol]
 
 
 def compute_cell_strain(mesh: TissueMesh, ref_area: float, cell_radius: float) -> np.ndarray:
@@ -58,11 +59,13 @@ def compute_cell_strain(mesh: TissueMesh, ref_area: float, cell_radius: float) -
     edge_strain = np.zeros(mesh.n_cells, dtype=np.float64)
     deg = np.zeros(mesh.n_cells, dtype=np.float64)
     if mesh.n_edges > 0:
-        rel_e = (mesh.edge_len - rest_len) / max(rest_len, 1e-12)
-        np.add.at(edge_strain, mesh.edge_src, rel_e)
-        np.add.at(edge_strain, mesh.edge_dst, rel_e)
-        np.add.at(deg, mesh.edge_src, 1.0)
-        np.add.at(deg, mesh.edge_dst, 1.0)
+        contact = mesh.contact_mask
+        src, dst = mesh.edge_src[contact], mesh.edge_dst[contact]
+        rel_e = (mesh.edge_len[contact] - rest_len) / max(rest_len, 1e-12)
+        np.add.at(edge_strain, src, rel_e)
+        np.add.at(edge_strain, dst, rel_e)
+        np.add.at(deg, src, 1.0)
+        np.add.at(deg, dst, 1.0)
         edge_strain = edge_strain / np.maximum(deg, 1.0)
 
     # Boundary/wound-edge cells with missing neighbors experience cortical tension
@@ -163,8 +166,9 @@ def relax_tissue_mechanics(
     mcfg = cfg.morphogenesis
     rest_len = 2.0 * cfg.tissue.cell_radius
     pos = jnp.asarray(mesh.cell_xy, dtype=jnp.float64)
-    edge_src = jnp.asarray(mesh.edge_src, dtype=jnp.int32)
-    edge_dst = jnp.asarray(mesh.edge_dst, dtype=jnp.int32)
+    contact = mesh.contact_mask
+    edge_src = jnp.asarray(mesh.edge_src[contact], dtype=jnp.int32)
+    edge_dst = jnp.asarray(mesh.edge_dst[contact], dtype=jnp.int32)
     vmem = state.vm
     vmem_ref_v = mcfg.vmem_ref_mV * 1e-3
 
@@ -188,17 +192,18 @@ def relax_tissue_mechanics(
     val_and_grad = jax.value_and_grad(_energy)
     e0, _ = val_and_grad(pos)
     max_step = 0.15 * cfg.tissue.cell_radius
-    step_scale = mcfg.mobility * (cfg.tissue.cell_radius ** 2)
+    step_scale = mcfg.mobility * cfg.tissue.cell_radius
 
     e_final = e0
     for _ in range(mcfg.mech_substeps):
         e_final, grad_e = val_and_grad(pos)
-        # Mechanical force = -grad E (scaled to physical length units)
-        f_mech = -grad_e * (rest_len ** 2)
+        # E is dimensionless and differentiated with respect to positions in meters.
+        # Convert the gradient to force in normalized coordinates before moving in meters.
+        f_mech = -grad_e * rest_len
         f_galv = galvanotaxis_forces(
             pos, edge_src, edge_dst, galv_field, rest_len, mcfg.galvanotaxis_mobility
-        ) * rest_len
-        disp = step_scale * (f_mech + f_galv) / max(rest_len, 1e-12)
+        )
+        disp = step_scale * (f_mech + f_galv)
         # Clamp per-step displacement for numerical stability
         disp_norm = jnp.sqrt(jnp.sum(disp * disp, axis=1, keepdims=True) + 1e-24)
         disp = disp * jnp.minimum(1.0, max_step / disp_norm)
@@ -213,39 +218,63 @@ def remap_state_after_remesh(
     new_mesh: TissueMesh,
     old_state: SimState,
     gj_new_init: float = 0.5,
+    *,
+    ecm_enabled: bool = True,
 ) -> tuple[SimState, int, int]:
     """Remap edge gap-junction states across a same-N Voronoi/Delaunay remesh (T1 transitions).
 
     Returns (new_state, edges_gained, edges_lost).
     """
-    old_gj = np.asarray(old_state.gj_open, dtype=np.float64)
-    old_map: dict[tuple[int, int], float] = {
-        (int(i), int(j)): float(g)
-        for i, j, g in zip(old_mesh.edge_src, old_mesh.edge_dst, old_gj)
-    }
-
-    new_edges = [(int(i), int(j)) for i, j in zip(new_mesh.edge_src, new_mesh.edge_dst)]
-    new_set = set(new_edges)
-    old_set = set(old_map.keys())
-
-    edges_gained = len(new_set - old_set)
-    edges_lost = len(old_set - new_set)
-
-    new_gj = np.array(
-        [old_map.get(edge, gj_new_init) for edge in new_edges], dtype=np.float64
+    if old_mesh.n_cells != new_mesh.n_cells:
+        raise ValueError("Same-cell remeshing requires the same cells in the same order")
+    return _remap_cells_and_contacts(
+        old_mesh, new_mesh, old_state, np.arange(old_mesh.n_cells), gj_new_init, ecm_enabled,
     )
 
-    new_state = SimState(
-        c_cells=old_state.c_cells,
-        c_env=old_state.c_env,
-        vm=old_state.vm,
-        phi_env=old_state.phi_env,
-        gj_open=jnp.asarray(new_gj, dtype=jnp.float64),
-        channels=old_state.channels,
-        grn=old_state.grn,
-        t=old_state.t,
+
+def _remap_cells_and_contacts(old_mesh, new_mesh, state, parent, gj_new_init, ecm_enabled):
+    # Each surviving cell keeps its inventory. Daughters share the parent's
+    # inventory in proportion to their new volumes, so they start equally dilute.
+    combined_volume = np.bincount(parent, weights=new_mesh.cell_vol, minlength=old_mesh.n_cells)
+    dilution = old_mesh.cell_vol[parent] / combined_volume[parent]
+    fraction = new_mesh.cell_vol / combined_volume[parent]
+
+    old_contact = old_mesh.contact_mask
+    old_edges = dict(zip(zip(old_mesh.edge_src[old_contact], old_mesh.edge_dst[old_contact]),
+                         np.asarray(state.gj_open)[old_contact], strict=True))
+    retained_count = np.count_nonzero(combined_volume)
+    matched_edges = set()
+    new_gj = np.zeros(new_mesh.n_edges)
+    for edge in np.flatnonzero(new_mesh.contact_mask):
+        i, j = new_mesh.edge_src[edge], new_mesh.edge_dst[edge]
+        # The appended daughter receives new contacts. The original index
+        # retains surviving contacts, even if ablation compacted the indices.
+        pair = (parent[i], parent[j])
+        carries_contact = i < retained_count and j < retained_count
+        if carries_contact and pair in old_edges:
+            new_gj[edge] = old_edges[pair]
+            matched_edges.add(pair)
+        else:
+            new_gj[edge] = gj_new_init
+
+    phi_env = state.phi_env[parent]
+    c_env = state.c_env[:, parent]
+    if ecm_enabled:
+        c_env = c_env * dilution
+        phi_env = jnp.where(new_mesh.is_boundary, 0.0, phi_env)
+    voltage = (state.vm + state.phi_env)[parent]
+    voltage = voltage * (old_mesh.cell_sa[parent] * fraction / new_mesh.cell_sa) - phi_env
+    mapped = state._replace(
+        c_cells=state.c_cells[:, parent] * dilution,
+        c_env=c_env,
+        vm=voltage,
+        phi_env=phi_env,
+        gj_open=jnp.asarray(new_gj),
+        channels=jax.tree_util.tree_map(lambda value: value[parent], state.channels),
+        grn=state.grn[:, parent],
     )
-    return new_state, edges_gained, edges_lost
+    return (mapped, int(new_mesh.contact_mask.sum()) - len(matched_edges),
+            len(old_edges) - len(matched_edges))
 
 
 def ablate_cells(
@@ -255,52 +284,27 @@ def ablate_cells(
     cell_radius: float = 5.0e-6,
     cell_height: float = 10.0e-6,
     gj_new_init: float = 0.5,
+    *,
+    ecm_enabled: bool = True,
 ) -> tuple[TissueMesh, SimState]:
     """Surgically ablate cells where remove_mask is True and rebuild Voronoi topology."""
     remove_mask = np.asarray(remove_mask, dtype=bool)
-    keep_idx = np.where(~remove_mask)[0]
-    if keep_idx.shape[0] < 4:
+    if remove_mask.shape != (mesh.n_cells,):
+        raise ValueError("Ablation mask must have one entry per cell")
+    if not np.any(remove_mask):
+        return mesh, state
+    keep_idx = np.flatnonzero(~remove_mask)
+    if keep_idx.size < 4:
         raise ValueError("Cannot ablate tissue down to fewer than 4 cells.")
 
-    old_to_new = {int(old_i): new_i for new_i, old_i in enumerate(keep_idx)}
-    new_pts = mesh.cell_xy[keep_idx]
+    sites = mesh.cell_xy[remove_mask]
+    if mesh.wound_sites is not None:
+        sites = np.concatenate((mesh.wound_sites, sites))
     new_mesh = build_voronoi_from_points(
-        new_pts, cell_radius=cell_radius, cell_height=cell_height
+        mesh.cell_xy[keep_idx], cell_radius=cell_radius, cell_height=cell_height, wound_sites=sites,
     )
-
-    # Remap surviving edge GJ openness
-    old_gj = np.asarray(state.gj_open, dtype=np.float64)
-    old_map: dict[tuple[int, int], float] = {}
-    for i, j, g in zip(mesh.edge_src, mesh.edge_dst, old_gj):
-        ii, jj = int(i), int(j)
-        if ii in old_to_new and jj in old_to_new:
-            ni, nj = old_to_new[ii], old_to_new[jj]
-            key = (ni, nj) if ni < nj else (nj, ni)
-            old_map[key] = float(g)
-
-    new_gj = np.array(
-        [old_map.get((int(i), int(j)), gj_new_init) for i, j in zip(new_mesh.edge_src, new_mesh.edge_dst)],
-        dtype=np.float64,
-    )
-
-    keep_j = jnp.asarray(keep_idx, dtype=jnp.int32)
-    new_ch = ChannelState(
-        nav_m=state.channels.nav_m[keep_j],
-        nav_h=state.channels.nav_h[keep_j],
-        kv_m=state.channels.kv_m[keep_j],
-        kv_h=state.channels.kv_h[keep_j],
-        kir_m=state.channels.kir_m[keep_j],
-        kir_h=state.channels.kir_h[keep_j],
-    )
-    new_state = SimState(
-        c_cells=state.c_cells[:, keep_j],
-        c_env=state.c_env[:, keep_j],
-        vm=state.vm[keep_j],
-        phi_env=state.phi_env[keep_j],
-        gj_open=jnp.asarray(new_gj, dtype=jnp.float64),
-        channels=new_ch,
-        grn=state.grn[:, keep_j],
-        t=state.t,
+    new_state, _, _ = _remap_cells_and_contacts(
+        mesh, new_mesh, state, keep_idx, gj_new_init, ecm_enabled,
     )
     return new_mesh, new_state
 
@@ -345,47 +349,13 @@ def divide_depolarized_cells(
         pts_list.append(parent_xy + offset)
         daughter_parents.append(int(idx))
 
-    new_pts = np.asarray(pts_list, dtype=np.float64)
     new_mesh = build_voronoi_from_points(
-        new_pts, cell_radius=cfg.tissue.cell_radius, cell_height=cfg.tissue.cell_height
+        np.asarray(pts_list), cell_radius=r, cell_height=cfg.tissue.cell_height,
+        wound_sites=mesh.wound_sites,
     )
-
-    # Index array mapping new cell index -> source cell index in old state
-    src_idx = jnp.asarray(
-        list(range(mesh.n_cells)) + daughter_parents, dtype=jnp.int32
-    )
-
-    # Remap GJ openness for existing pairs; initialize new/daughter interfaces
-    old_gj = np.asarray(state.gj_open, dtype=np.float64)
-    old_map = {
-        (int(i), int(j)): float(g)
-        for i, j, g in zip(mesh.edge_src, mesh.edge_dst, old_gj)
-    }
-    new_gj = np.array(
-        [
-            old_map.get((int(i), int(j)), mcfg.gj_new_edge_init)
-            for i, j in zip(new_mesh.edge_src, new_mesh.edge_dst)
-        ],
-        dtype=np.float64,
-    )
-
-    new_ch = ChannelState(
-        nav_m=state.channels.nav_m[src_idx],
-        nav_h=state.channels.nav_h[src_idx],
-        kv_m=state.channels.kv_m[src_idx],
-        kv_h=state.channels.kv_h[src_idx],
-        kir_m=state.channels.kir_m[src_idx],
-        kir_h=state.channels.kir_h[src_idx],
-    )
-    new_state = SimState(
-        c_cells=state.c_cells[:, src_idx],
-        c_env=state.c_env[:, src_idx],
-        vm=state.vm[src_idx],
-        phi_env=state.phi_env[src_idx],
-        gj_open=jnp.asarray(new_gj, dtype=jnp.float64),
-        channels=new_ch,
-        grn=state.grn[:, src_idx],
-        t=state.t,
+    parent = np.concatenate((np.arange(mesh.n_cells), daughter_parents))
+    new_state, _, _ = _remap_cells_and_contacts(
+        mesh, new_mesh, state, parent, mcfg.gj_new_edge_init, cfg.ecm.enabled,
     )
     return new_mesh, new_state, n_div
 
@@ -426,12 +396,28 @@ def run_morphogenesis(
     div_hist: list[int] = [0]
     n_cells_hist: list[int] = [cur_mesh.n_cells]
     energy_hist: list[float] = [0.0]
+    c_env_hist = [np.asarray(cur_state.c_env)]
+    removed_hist = [np.zeros(len(cfg.ions.names))]
+
+    @jax.jit
+    def advance_electrical(state, geometry, controls):
+        def advance(st, _):
+            return step_state(st, geometry, controls, cfg), None
+
+        return jax.lax.scan(advance, state, None, length=bio_steps_per_epoch)[0]
 
     for epoch in range(1, n_epochs + 1):
+        removed = np.zeros(len(cfg.ions.names))
         # 1. Optional scheduled surgical ablation / wound
         if epoch in ablation_schedule:
-            mask = ablation_schedule[epoch](cur_mesh)
+            mask = np.asarray(ablation_schedule[epoch](cur_mesh), dtype=bool)
+            if mask.shape != (cur_mesh.n_cells,):
+                raise ValueError("Ablation mask must have one entry per cell")
             if np.any(mask):
+                removed = np.asarray(cur_state.c_cells)[:, mask] @ cur_mesh.cell_vol[mask]
+                if cfg.ecm.enabled:
+                    env_vol = cur_mesh.cell_vol[mask] * cfg.ecm.vol_ratio
+                    removed += np.asarray(cur_state.c_env)[:, mask] @ env_vol
                 cur_mesh, cur_state = ablate_cells(
                     cur_mesh,
                     cur_state,
@@ -439,6 +425,7 @@ def run_morphogenesis(
                     cell_radius=cfg.tissue.cell_radius,
                     cell_height=cfg.tissue.cell_height,
                     gj_new_init=cfg.morphogenesis.gj_new_edge_init,
+                    ecm_enabled=cfg.ecm.enabled,
                 )
 
         # 2. Piezo1 mechanosensitive Na+ Dm modulation from current tissue strain
@@ -457,10 +444,7 @@ def run_morphogenesis(
         # 3. Bioelectric sub-epoch via jax.lax.scan
         mesh_arr = mesh_to_jax(cur_mesh)
 
-        def _body(st: SimState, _):
-            return step_state(st, mesh_arr, ctrl, cfg), None
-
-        cur_state, _ = jax.lax.scan(_body, cur_state, None, length=bio_steps_per_epoch)
+        cur_state = advance_electrical(cur_state, mesh_arr, ctrl)
 
         # 4. Active vertex mechanical relaxation (JAX autodiff forces + galvanotaxis)
         new_pts, _e0, e_final = relax_tissue_mechanics(cur_mesh, cur_state, cfg)
@@ -470,9 +454,11 @@ def run_morphogenesis(
             new_pts,
             cell_radius=cfg.tissue.cell_radius,
             cell_height=cfg.tissue.cell_height,
+            wound_sites=cur_mesh.wound_sites,
         )
         cur_state, gained, lost = remap_state_after_remesh(
-            cur_mesh, remeshed, cur_state, gj_new_init=cfg.morphogenesis.gj_new_edge_init
+            cur_mesh, remeshed, cur_state, gj_new_init=cfg.morphogenesis.gj_new_edge_init,
+            ecm_enabled=cfg.ecm.enabled,
         )
         cur_mesh = remeshed
         t1_count = max(gained, lost)
@@ -496,6 +482,8 @@ def run_morphogenesis(
         div_hist.append(n_div)
         n_cells_hist.append(cur_mesh.n_cells)
         energy_hist.append(e_final)
+        c_env_hist.append(np.asarray(cur_state.c_env))
+        removed_hist.append(removed)
 
     return MorphogenesisTrajectory(
         config=cfg,
@@ -510,4 +498,6 @@ def run_morphogenesis(
         n_cells=n_cells_hist,
         mech_energy=energy_hist,
         final_state=cur_state,
+        extracellular=c_env_hist,
+        removed_ions=removed_hist,
     )

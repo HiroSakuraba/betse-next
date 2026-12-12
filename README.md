@@ -16,6 +16,30 @@ pip install -e ".[dev]"
 pytest -v
 ```
 
+## Wound Repair Lab
+
+Run a circular excision in a 2D epithelial sheet, then compare intact
+feedback, reduced gap-junction permeability, and disabled coupling between
+electrical state and mechanics. Each case starts from the same checkpoint.
+
+```bash
+betse-next wound-replay --out Wound-Repair-Lab.html
+```
+
+Open the generated file in a browser. It includes all solver frames and works
+offline. Scrub through the cut, change the displayed field, or select a cell
+to compare its voltage, extracellular potassium, or strain in both runs.
+Use `--seed` or `--epochs` to rerun the experiment with a different sheet or
+observation window.
+
+Mechanical updates carry ion amounts through each geometry change. Mitosis
+partitions the inventory of the parent, and excision records the removed ions.
+Across an open wound, the model allows extracellular flow on long mesh
+edges while blocking direct coupling between living membranes. The open-area
+readout estimates coverage from cell positions and nominal radius. The study
+uses an uncalibrated wound model and keeps mitosis off in the replay so that
+the same surviving cells can be tracked across conditions.
+
 
 ## Adaptive Stepping, Streaming Zarr, QMC Surrogates & Live WebSocket Bridge
 

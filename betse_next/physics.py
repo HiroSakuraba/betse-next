@@ -46,6 +46,7 @@ class MeshArrays(NamedTuple):
     edge_len: jnp.ndarray     # (E,)
     edge_area: jnp.ndarray    # (E,)
     is_boundary: jnp.ndarray  # (N,) bool
+    junction_contact: jnp.ndarray | None = None  # (E,) living membrane contact
 
 
 class ControlParams(NamedTuple):
@@ -61,6 +62,7 @@ class ControlParams(NamedTuple):
 
 
 def mesh_to_jax(mesh: TissueMesh) -> MeshArrays:
+    contact = getattr(mesh, "junction_contact", None)
     return MeshArrays(
         cell_vol=jnp.asarray(mesh.cell_vol, dtype=jnp.float64),
         cell_sa=jnp.asarray(mesh.cell_sa, dtype=jnp.float64),
@@ -69,6 +71,7 @@ def mesh_to_jax(mesh: TissueMesh) -> MeshArrays:
         edge_len=jnp.asarray(mesh.edge_len, dtype=jnp.float64),
         edge_area=jnp.asarray(mesh.edge_area, dtype=jnp.float64),
         is_boundary=jnp.asarray(mesh.is_boundary, dtype=jnp.bool_),
+        junction_contact=None if contact is None else jnp.asarray(contact, dtype=jnp.bool_),
     )
 
 
@@ -204,6 +207,9 @@ def initialize_state(cfg: SimulationConfig, mesh: TissueMesh) -> SimState:
         phi_env=phi_env,
     )
     gj_open = jnp.ones((n_edges,), dtype=jnp.float64)
+    contact = getattr(mesh, "junction_contact", None)
+    if contact is not None:
+        gj_open = jnp.where(contact, gj_open, 0.0)
     ch_state = init_channel_state(vm)
     grn = jnp.full((2, n_cells), 0.1, dtype=jnp.float64)
     return SimState(
@@ -285,6 +291,8 @@ def _single_substep(
         dst = mesh_arr.edge_dst
         vgj = state.vm[dst] - state.vm[src]
         gj_open_next = harris_gj_step(state.gj_open, vgj, controls.gj_block, dt_val, cfg)
+        if mesh_arr.junction_contact is not None:
+            gj_open_next = jnp.where(mesh_arr.junction_contact, gj_open_next, 0.0)
 
         D_gj_eff = D_gj_base * cfg.gj.gj_surface * gj_open_next[None, :]
         flux_gj_edge = electroflux_ghk(
