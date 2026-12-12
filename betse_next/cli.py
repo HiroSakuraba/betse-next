@@ -90,10 +90,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_srv.add_argument("--port", type=int, default=8765, help="WebSocket port.")
     p_srv.add_argument("--json", action="store_true", help="Stream JSON frames instead of binary Float32Array.")
 
+    # cortex-lab
+    p_clab = sub.add_parser("cortex-lab", help="Start the 387-cluster Allen Cortex & Emergence local HTTP workbench.")
+    p_clab.add_argument("--port", type=int, default=8767, help="Local HTTP port.")
+    p_clab.add_argument("--csv", type=str, default=None, help="Optional path to trimmed_means_bioelectric.csv.")
+
     # import-yaml
     p_yml = sub.add_parser("import-yaml", help="Validate and convert a legacy BETSE sim_config.yaml.")
     p_yml.add_argument("yaml_path", type=str, help="Path to legacy BETSE sim_config.yaml.")
     p_yml.add_argument("--out-json", type=str, default=None, help="Optional output path for SimulationConfig JSON.")
+
+
+    # bundle
+    p_bun = sub.add_parser("bundle", help="Create a portable, checksummed experiment bundle (manifest + Zarr + HTML).")
+    p_bun.add_argument("--out", type=Path, required=True, help="Output bundle directory.")
+    p_bun.add_argument("--type", dest="experiment_type", choices=("wound", "simulation", "cortical"), default="wound")
+    p_bun.add_argument("--preset", default="mammalian_epithelium", help="Preset name.")
+    p_bun.add_argument("--seed", type=int, default=11)
+    p_bun.add_argument("--epochs", type=int, default=6)
+
+    # replay
+    p_rep = sub.add_parser("replay", help="Verify and deterministically replay a bundled manifest.json.")
+    p_rep.add_argument("manifest", type=Path, help="Path to manifest.json.")
+    p_rep.add_argument("--out-html", type=Path, default=None, help="Optional refreshed offline HTML output path.")
+
+    # build-pages
+    p_pg = sub.add_parser("build-pages", help="Build static GitHub Pages demo gallery with offline solver replays.")
+    p_pg.add_argument("--out", type=Path, default=Path("_site"), help="Output directory for static site.")
+    p_pg.add_argument("--seed", type=int, default=11)
+    p_pg.add_argument("--epochs", type=int, default=8)
+    p_pg.add_argument("--no-wound-demo", action="store_true", help="Skip generating the offline wound replay HTML.")
 
     return parser
 
@@ -208,6 +234,12 @@ def main(argv: list[str] | None = None) -> int:
         asyncio.run(_serve_forever())
         return 0
 
+    if args.command == "cortex-lab":
+        from betse_next.neuroglial_workbench import serve_neuroglial_workbench
+
+        serve_neuroglial_workbench(port=args.port, csv_path=args.csv)
+        return 0
+
     if args.command == "import-yaml":
         cfg = import_betse_yaml(args.yaml_path)
         payload = cfg.model_dump_json(indent=2)
@@ -215,6 +247,38 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.out_json).write_text(payload, encoding="utf-8")
         else:
             print(payload)
+        return 0
+
+    if args.command == "bundle":
+        from betse_next.bundles import create_experiment_bundle
+
+        mpath = create_experiment_bundle(
+            args.out,
+            experiment_type=args.experiment_type,
+            preset=args.preset,
+            seed=args.seed,
+            epochs=args.epochs,
+        )
+        print(json.dumps({"manifest": str(mpath), "experiment_type": args.experiment_type, "seed": args.seed}))
+        return 0
+
+    if args.command == "replay":
+        from betse_next.bundles import replay_experiment_bundle
+
+        result = replay_experiment_bundle(args.manifest, out_html=args.out_html)
+        print(json.dumps(result))
+        return 0
+
+    if args.command == "build-pages":
+        from betse_next.bundles import build_pages_site
+
+        idx = build_pages_site(
+            args.out,
+            generate_wound_demo=not args.no_wound_demo,
+            seed=args.seed,
+            epochs=args.epochs,
+        )
+        print(json.dumps({"index": str(idx)}))
         return 0
 
     return 1

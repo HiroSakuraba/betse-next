@@ -16,8 +16,17 @@ from betse_next.atlas_importer import (
     import_trimmed_means_csv,
     load_mini_atlas_presets,
 )
+from betse_next.benchmark import compare_benchmark_reports, run_benchmark
 from betse_next.betse_yaml import import_betse_yaml
 from betse_next.bridge import LiveSimulationBridge, pack_binary_frame
+from betse_next.bundles import (
+    ExperimentManifest,
+    build_pages_site,
+    create_experiment_bundle,
+    replay_experiment_bundle,
+    verify_experiment_bundle,
+)
+from betse_next.widget import LiveBridgeWidget, WoundReplayWidget
 from betse_next.calcium import (
     CalciumConfig,
     CalciumState,
@@ -87,6 +96,26 @@ from betse_next.morphogenesis import (
     run_morphogenesis,
     vertex_mechanical_energy,
 )
+from betse_next.morphogenesis3d import (
+    OrganoidMorphogenesisTrajectory,
+    ablate_cells_3d,
+    relax_organoid_mechanics_3d,
+    remap_state_3d_conserving,
+    run_organoid_morphogenesis,
+)
+from betse_next.neuroglial_workbench import (
+    CorticalExperiment,
+    load_allen_bioelectric_catalog,
+    run_cortical_experiment,
+    serve_neuroglial_workbench,
+)
+from betse_next.observables import (
+    compute_kuramoto_order,
+    compute_lfp_proxy,
+    compute_perturbation_complexity,
+    compute_vm_ca_cross_correlation,
+    summarize_emergence_metrics,
+)
 from betse_next.physics import (
     SimState,
     electroflux_ghk,
@@ -153,6 +182,7 @@ __all__ = [
     "ChannelState",
     "CompiledGRN",
     "ControlRunMetrics",
+    "CorticalExperiment",
     "ECMConfig",
     "GRNConfig",
     "GapJunctionConfig",
@@ -163,6 +193,7 @@ __all__ = [
     "LiveSimulationBridge",
     "MorphogenesisConfig",
     "MorphogenesisTrajectory",
+    "OrganoidMorphogenesisTrajectory",
     "PIBioelectricController",
     "PhysicalConstants",
     "PumpConfig",
@@ -183,6 +214,7 @@ __all__ = [
     "TissueMesh3D",
     "VoltageRegulation",
     "ablate_cells",
+    "ablate_cells_3d",
     "build_3d_tissue",
     "build_cortical_neuroglial_tissue",
     "build_cortical_synapses",
@@ -194,9 +226,14 @@ __all__ = [
     "build_tumor_in_epithelium",
     "build_voronoi_from_points",
     "build_voronoi_tissue",
+    "compare_benchmark_reports",
     "compile_grn",
     "compute_cell_strain",
     "compute_kca_current",
+    "compute_kuramoto_order",
+    "compute_lfp_proxy",
+    "compute_perturbation_complexity",
+    "compute_vm_ca_cross_correlation",
     "divide_depolarized_cells",
     "electroflux_ghk",
     "expression_dict_to_preset",
@@ -215,6 +252,7 @@ __all__ = [
     "init_synaptic_state",
     "initialize_state",
     "list_animal_presets",
+    "load_allen_bioelectric_catalog",
     "load_mini_atlas_presets",
     "load_preset_json",
     "load_sbml_network",
@@ -224,17 +262,22 @@ __all__ = [
     "piezo1_dm_modulation",
     "planarian_ap_polarity_grn",
     "pump_nak_atp",
+    "relax_organoid_mechanics_3d",
     "relax_tissue_mechanics",
+    "remap_state_3d_conserving",
     "remap_state_after_remesh",
     "repressilator_bioelectric_grn",
     "run_adaptive_simulation",
+    "run_benchmark",
     "run_calcium_wave_simulation",
     "run_control_benchmark",
+    "run_cortical_experiment",
     "run_coupled_grn_simulation",
     "run_differentiable_adaptive_scan",
     "run_jax_adaptive_simulation",
     "run_morphogenesis",
     "run_neuroglial_synaptic_simulation",
+    "run_organoid_morphogenesis",
     "run_parameter_sweep",
     "run_qmc_sweep",
     "run_scipy_bdf_simulation",
@@ -242,6 +285,7 @@ __all__ = [
     "run_streaming_simulation",
     "save_preset_json",
     "save_trajectory_zarr",
+    "serve_neuroglial_workbench",
     "solve_ecm_potential",
     "solve_ecm_potential_with_stats",
     "step_calcium",
@@ -251,5 +295,13 @@ __all__ = [
     "step_state",
     "step_synapses",
     "summarize_by_cell_type",
+    "summarize_emergence_metrics",
     "vertex_mechanical_energy",
+    "ExperimentManifest",
+    "LiveBridgeWidget",
+    "WoundReplayWidget",
+    "build_pages_site",
+    "create_experiment_bundle",
+    "replay_experiment_bundle",
+    "verify_experiment_bundle",
 ]

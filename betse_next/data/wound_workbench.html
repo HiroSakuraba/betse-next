@@ -1,12 +1,14 @@
 <style>
-  main.workbench { max-width: 1440px; display: grid; grid-template-columns: minmax(245px, 290px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  main.workbench { max-width: 1440px; display: grid; grid-template-columns: minmax(255px, 310px) minmax(0, 1fr); gap: 20px; align-items: start; }
   .workbench header { grid-column: 1 / -1; }
   .experiment-editor { padding: 14px; background: white; border: 1px solid var(--line); border-radius: 12px; }
   .experiment-editor h2 { margin: 0 0 8px; font-size: 1.18rem; }
   #experiment-form { display: grid; gap: 10px; }
   .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .settings-grid input { width: 100%; font: inherit; border: 1px solid #9caea6; border-radius: 6px; padding: 5px 7px; }
-  #cut-map { width: 100%; height: 220px; border: 1px solid var(--line); border-radius: 8px; background: #f5f8f5; touch-action: none; cursor: crosshair; }
+  .settings-grid input, .settings-grid select, #preset { width: 100%; font: inherit; border: 1px solid #9caea6; border-radius: 6px; padding: 5px 7px; background: white; }
+  .toggle-list { display: grid; gap: 6px; font-size: 0.9rem; }
+  .toggle-list label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  #cut-map { width: 100%; height: 215px; border: 1px solid var(--line); border-radius: 8px; background: #f5f8f5; touch-action: none; cursor: crosshair; }
   #run-experiment { background: var(--accent); color: white; border-color: var(--accent); font-weight: 650; }
   #experiment-status { display: block; min-height: 2.9em; }
   #experiment-status[data-error="true"] { color: #983c21; }
@@ -15,13 +17,30 @@
   @media (max-width: 920px) { main.workbench { grid-template-columns: minmax(0, 1fr); } }
 </style>
 <aside class="experiment-editor" aria-label="Experiment editor">
-  <h2>Design a cut</h2>
+  <h2>Design a bioelectric cut</h2>
   <form id="experiment-form">
+    <label>Tissue preset
+      <select id="preset">
+        <option value="mammalian_epithelium" selected>mammalian_epithelium</option>
+        <option value="planarian_blastema">planarian_blastema</option>
+        <option value="axolotl_blastema">axolotl_blastema</option>
+        <option value="xenopus_embryo">xenopus_embryo</option>
+        <option value="cancer_depolarized">cancer_depolarized</option>
+        <option value="mammalian_excitable">mammalian_excitable</option>
+      </select>
+    </label>
     <div class="settings-grid">
       <label>Sheet seed<input id="seed" type="number" required min="0" max="4294967295" step="1" value="11"></label>
       <label>Junctions (%)<input id="junction" type="number" required min="0" max="100" step="any" value="15"></label>
+      <label>Pump (%)<input id="pump" type="number" required min="0" max="200" step="any" value="100"></label>
       <label>Duration (ms)<input id="duration" type="number" required min="20" max="1600" step="20" value="240"></label>
       <label>Cut time (ms)<input id="cut-time" type="number" required min="0" max="220" step="20" value="0"></label>
+      <label>Target Vmem (mV)<input id="target-vmem" type="number" required min="-100" max="10" step="1" value="-65"></label>
+    </div>
+    <div class="toggle-list">
+      <label><input id="calcium-wave" type="checkbox"> Couple Piezo1 → Ca²⁺ wound wave</label>
+      <label><input id="optimize-rescue" type="checkbox"> Add JAX jax.grad optimized rescue</label>
+      <label><input id="mitosis-enabled" type="checkbox"> Enable depolarization-gated mitosis</label>
     </div>
     <p class="quiet" id="editor-instruction">Drag for a slit, or click for a circular cut.</p>
     <svg id="cut-map" role="img" aria-label="Tissue cut editor" aria-describedby="editor-instruction">
@@ -51,13 +70,14 @@
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelector("main").classList.add("workbench");
-  get("mode-label").textContent = "BETSE Next · Experiment workbench";
+  get("mode-label").textContent = "BETSE Next · Bioelectric wound lab";
   const coordinates = ["x0", "y0", "x1", "y1"];
   const number = id => get(id).valueAsNumber;
   const svg = get("cut-map");
   const settings = get("experiment-form");
   let frameMs = 20;
   let sheetSeed = null;
+  let sheetPreset = null;
   let drawing = null;
   let running = false;
   let previewRequest = 0;
@@ -124,11 +144,12 @@ document.addEventListener("DOMContentLoaded", () => {
     get("run-experiment").disabled = true;
     sheetSeed = null;
     if (!get("seed").reportValidity()) return;
-    status("Preparing the tissue preview…");
+    const preset = get("preset").value;
+    status("Preparing " + preset + " preview…");
     try {
       const seed = number("seed");
-      const sheet = await readJSON("/api/preview?seed=" + seed);
-      if (request !== previewRequest || seed !== number("seed")) return;
+      const sheet = await readJSON("/api/preview?seed=" + seed + "&preset=" + encodeURIComponent(preset));
+      if (request !== previewRequest || seed !== number("seed") || preset !== get("preset").value) return;
       frameMs = sheet.frame_ms;
       const [[xmin, ymin], [xmax, ymax]] = sheet.bounds_um;
       svg.setAttribute("viewBox", [xmin-5, -ymax-5, xmax-xmin+10, ymax-ymin+10].join(" "));
@@ -142,8 +163,9 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       get("editor-cells").replaceChildren(...cells);
       sheetSeed = seed;
+      sheetPreset = preset;
       get("run-experiment").disabled = false;
-      status("Ready. Both runs share this seed and cut.");
+      status("Ready (" + preset + "). Runs share this seed and cut.");
       draw();
     } catch (error) {
       if (request === previewRequest) status(error.message, true);
@@ -161,21 +183,37 @@ document.addEventListener("DOMContentLoaded", () => {
 
   settings.onsubmit = async (event) => {
     event.preventDefault();
-    if (running || sheetSeed !== number("seed") || !settings.reportValidity()) return;
-    const request = {version: 1, seed: sheetSeed, epochs: number("duration") / frameMs,
-      cut_epoch: number("cut-time") / frameMs + 1, radius_um: number("radius"),
+    if (running || sheetSeed !== number("seed") || sheetPreset !== get("preset").value || !settings.reportValidity()) return;
+    const request = {
+      version: 1,
+      seed: sheetSeed,
+      preset: sheetPreset,
+      epochs: Math.max(1, Math.round(number("duration") / frameMs)),
+      cut_epoch: Math.max(1, Math.round(number("cut-time") / frameMs) + 1),
+      radius_um: number("radius"),
       cut_points_um: [[number("x0"), number("y0")], [number("x1"), number("y1")]],
-      junction_percent: number("junction")};
-    const before = Array.from(settings.querySelectorAll("input, button"), node => [node, node.disabled]);
+      junction_percent: number("junction"),
+      pump_percent: number("pump"),
+      mitosis_enabled: get("mitosis-enabled").checked,
+      calcium_wave: get("calcium-wave").checked,
+      optimize_rescue: get("optimize-rescue").checked,
+      target_vmem_mV: number("target-vmem"),
+    };
+    const before = Array.from(settings.querySelectorAll("input, select, button"), node => [node, node.disabled]);
     running = true;
     before.forEach(([node]) => { node.disabled = true; });
-    status("Running both conditions in the Python solver…");
+    status(request.optimize_rescue ? "Running JAX inverse-design rescue & paired conditions…" : "Running paired conditions in the Python solver…");
     let complete = false;
     try {
       const replay = await readJSON("/api/run", {method: "POST",
         headers: {"Content-Type": "application/json"}, body: JSON.stringify(request)});
       loadReplay(replay);
-      status(replay.cut_cells + " cells removed · " + replay.runs[0].frames.length + " frames per run");
+      let msg = replay.cut_cells + " cells removed · " + replay.runs.length + " conditions";
+      if (replay.rescue_optimization) {
+        const r = replay.rescue_optimization;
+        msg += " · JAX rescue loss " + r.initial_loss_mV2 + " → " + r.final_loss_mV2 + " mV²";
+      }
+      status(msg);
       complete = true;
     } catch (error) {
       status(error.message, true);
@@ -197,6 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
   };
   get("seed").oninput = () => { get("run-experiment").disabled = true; };
   get("seed").onchange = loadSheet;
+  get("preset").onchange = loadSheet;
   loadSheet();
 });
 </script>

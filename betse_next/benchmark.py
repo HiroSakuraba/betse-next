@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from math import ceil, sqrt
+from math import ceil, exp, log, sqrt
 from time import perf_counter
 
 import jax
@@ -130,3 +130,57 @@ def run_benchmark(sizes, *, device="cpu", precision="both", steps=20, repeats=3,
 
     return {"jax": jax.__version__, "preset": "mammalian_epithelium", "seed": seed,
             "steps": steps, "dt_s": cfg.solver.dt, "repeats": repeats, "results": rows}
+
+
+def compare_benchmark_reports(baseline: dict, candidate: dict) -> dict:
+    """Compare two benchmark JSON reports (e.g., CPU reference vs. GPU run).
+
+    Aligns rows by ``(cells, precision)`` and computes per-case warm-median speedup,
+    throughput ratio, compile-time ratio, and FP32-vs-FP64 error deltas.
+    """
+    base_map = {
+        (int(row["cells"]), str(row["precision"])): row
+        for row in baseline.get("results", [])
+    }
+    comparisons = []
+    speedups = []
+
+    for cand in candidate.get("results", []):
+        key = (int(cand["cells"]), str(cand["precision"]))
+        base = base_map.get(key)
+        if base is None:
+            continue
+        base_warm = max(float(base["warm_median_s"]), 1e-12)
+        cand_warm = max(float(cand["warm_median_s"]), 1e-12)
+        warm_speedup = base_warm / cand_warm
+        speedups.append(warm_speedup)
+
+        base_first = max(float(base.get("first_execution_s", base_warm)), 1e-12)
+        cand_first = max(float(cand.get("first_execution_s", cand_warm)), 1e-12)
+
+        entry = {
+            "cells": key[0],
+            "precision": key[1],
+            "baseline_device": f"{base.get('platform', 'unknown')}:{base.get('device', '')}",
+            "candidate_device": f"{cand.get('platform', 'unknown')}:{cand.get('device', '')}",
+            "baseline_warm_median_s": float(base["warm_median_s"]),
+            "candidate_warm_median_s": float(cand["warm_median_s"]),
+            "speedup_warm_median": float(warm_speedup),
+            "speedup_first_execution": float(base_first / cand_first),
+            "throughput_ratio": float(
+                float(cand.get("cell_steps_per_s", 0.0))
+                / max(float(base.get("cell_steps_per_s", 1e-12)), 1e-12)
+            ),
+        }
+        if "max_vmem_error_mV" in base and "max_vmem_error_mV" in cand:
+            entry["vmem_error_delta_mV"] = float(cand["max_vmem_error_mV"]) - float(base["max_vmem_error_mV"])
+        comparisons.append(entry)
+
+    geo_mean = exp(sum(log(max(s, 1e-12)) for s in speedups) / len(speedups)) if speedups else 0.0
+    return {
+        "matched_cases": len(comparisons),
+        "geometric_mean_speedup": float(geo_mean),
+        "max_speedup": float(max(speedups)) if speedups else 0.0,
+        "min_speedup": float(min(speedups)) if speedups else 0.0,
+        "comparisons": comparisons,
+    }
