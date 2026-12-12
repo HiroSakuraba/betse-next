@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from pydantic import ValidationError
 
+from betse_next.presets import list_animal_presets
 from betse_next.wound_replay import WoundExperiment, replay_template, run_wound_replay, wound_preview
 
 _log = logging.getLogger(__name__)
@@ -77,14 +78,19 @@ class WoundHandler(BaseHTTPRequestHandler):
         elif url.path == "/replay-template":
             self._send(200, replay_template(), "text/plain; charset=utf-8")
         elif url.path == "/api/preview":
+            qs = parse_qs(url.query)
             try:
-                seed = int(parse_qs(url.query).get("seed", ["11"])[0])
+                seed = int(qs.get("seed", ["11"])[0])
                 if not 0 <= seed < 2**32:
                     raise ValueError
             except ValueError:
                 self._json(400, {"error": "Enter a whole-number seed between 0 and 4294967295."})
                 return
-            self._solve(lambda: wound_preview(seed))
+            preset = qs.get("preset", ["mammalian_epithelium"])[0]
+            if preset not in set(list_animal_presets()):
+                self._json(400, {"error": f"Unknown preset '{preset}'."})
+                return
+            self._solve(lambda: wound_preview(seed, preset=preset))
         elif url.path == "/favicon.ico":
             self._send(204, "", "image/x-icon")
         else:

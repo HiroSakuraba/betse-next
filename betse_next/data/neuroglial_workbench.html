@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BETSE Next · 387-Cluster Allen Cortex & Emergence Lab</title>
+  <style>
+    :root { --bg:#0b1018; --panel:#131b27; --line:#243246; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 ui-sans-serif,system-ui,sans-serif; }
+    header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; background:#0d1420; }
+    header h1 { margin:0; font-size:1rem; letter-spacing:0.02em; }
+    main { max-width:1420px; margin:0 auto; padding:16px; display:grid; grid-template-columns:320px minmax(0,1fr); gap:16px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+    form { display:grid; gap:10px; }
+    label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+    input, select, button { font:inherit; padding:6px 8px; border-radius:6px; border:1px solid var(--line); background:#0b1018; color:var(--ink); }
+    button { background:var(--accent); color:#04121f; font-weight:650; border-color:var(--accent); cursor:pointer; }
+    button:disabled { opacity:0.5; cursor:default; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+    .card { background:#0d1420; border:1px solid var(--line); border-radius:8px; padding:10px; }
+    .card .k { font-size:11px; color:var(--muted); text-transform:uppercase; }
+    .card .v { font:600 1.15rem/1.3 ui-monospace,monospace; color:var(--accent); margin-top:2px; }
+    canvas { width:100%; background:#070b11; border:1px solid var(--line); border-radius:8px; display:block; }
+    .row { display:flex; gap:10px; align-items:center; margin-top:10px; }
+    .row input[type=range] { flex:1; }
+    @media (max-width:960px) { main { grid-template-columns:1fr; } .metrics { grid-template-columns:repeat(2,1fr); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BETSE Next · 387-Cluster Allen Cortex &amp; Emergence Workbench</h1>
+    <span id="catalog-stat" style="font:12px ui-monospace,monospace;color:var(--muted)">Loading 387 Allen clusters…</span>
+  </header>
+  <main>
+    <aside class="panel">
+      <form id="cortex-form">
+        <label>Filter Allen clusters<input id="filter" type="text" placeholder="e.g. L5_IT, Pvalb, Sst, Astro"></label>
+        <label>Excitatory cluster<select id="exc-cluster"></select></label>
+        <label>Inhibitory cluster<select id="inh-cluster"></select></label>
+        <label>Astrocyte cluster<select id="astro-cluster"></select></label>
+        <div class="grid2">
+          <label>Grid (nx=ny)<input id="grid-n" type="number" min="5" max="12" value="7"></label>
+          <label>Steps<input id="steps" type="number" min="20" max="200" value="80"></label>
+          <label>Exc g_max (S/m²)<input id="g-exc" type="number" step="0.02" min="0" max="1" value="0.16"></label>
+          <label>Inh g_max (S/m²)<input id="g-inh" type="number" step="0.02" min="0" max="1" value="0.20"></label>
+          <label>TMS pulse (A/m²)<input id="tms-amp" type="number" step="0.05" min="0" max="1.5" value="0.30"></label>
+          <label>Pulse step<input id="tms-step" type="number" min="5" max="150" value="25"></label>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;color:var(--ink)"><input id="enable-ca" type="checkbox" checked> Couple astrocytic Ca²⁺ waves</label>
+        <button id="run-btn" type="submit">Run Cortical TMS &amp; PCI Experiment</button>
+        <output id="status" style="font:12px ui-monospace,monospace;color:var(--muted)"></output>
+      </form>
+    </aside>
+
+    <section class="panel">
+      <div class="metrics">
+        <div class="card"><div class="k">PCI (Lempel-Ziv)</div><div class="v" id="m-pci">—</div></div>
+        <div class="card"><div class="k">Kuramoto R</div><div class="v" id="m-kuramoto">—</div></div>
+        <div class="card"><div class="k">LFP Peak-to-Peak</div><div class="v" id="m-lfp">—</div></div>
+        <div class="card"><div class="k">Vm ↔ Ca²⁺ Corr</div><div class="v" id="m-corr">—</div></div>
+      </div>
+      <canvas id="tissue" width="900" height="420"></canvas>
+      <div class="row">
+        <button id="mode-vm" type="button">Vmem (mV)</button>
+        <button id="mode-ca" type="button" style="background:#1e293b;color:#cbd5e1;border-color:#334155">Ca²⁺ (µM)</button>
+        <input id="scrubber" type="range" min="0" max="0" value="0" />
+        <span id="time-label" style="font:12px ui-monospace,monospace;color:var(--muted)">t = 0.0 ms</span>
+      </div>
+      <canvas id="lfp-plot" width="900" height="140" style="margin-top:12px"></canvas>
+    </section>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let allClusters = [];
+    let sim = null;
+    let fieldMode = "vm";
+
+    function populateSelects(filterText = "") {
+      const q = filterText.toLowerCase();
+      const filtered = allClusters.filter(c => c.toLowerCase().includes(q));
+      const list = filtered.length ? filtered : allClusters;
+      for (const [id, pref] of [["exc-cluster", "l5_it"], ["inh-cluster", "pvalb"], ["astro-cluster", "astro"]]) {
+        const sel = $(id);
+        const cur = sel.value;
+        sel.replaceChildren(...list.map(c => {
+          const opt = document.createElement("option");
+          opt.value = c;
+          opt.textContent = c.replace(/^atlas_/, "");
+          return opt;
+        }));
+        if (cur && list.includes(cur)) sel.value = cur;
+        else {
+          const hit = list.find(c => c.toLowerCase().includes(pref));
+          if (hit) sel.value = hit;
+        }
+      }
+    }
+
+    function vmColor(v) {
+      const t = Math.max(0, Math.min(1, (v + 90) / 100));
+      return `rgb(${Math.round(255 * Math.min(1, Math.max(0, 1.8 * t - 0.35)))},${Math.round(255 * Math.sin(Math.PI * t) * 0.85)},${Math.round(255 * Math.min(1, Math.max(0, 1.2 - 1.5 * t)))})`;
+    }
+
+    function caColor(c) {
+      const t = Math.max(0, Math.min(1, (c - 0.05) / 1.2));
+      return `rgb(${Math.round(20 + 235 * t)},${Math.round(45 + 200 * Math.sqrt(t))},${Math.round(130 * (1 - t) + 30)})`;
+    }
+
+    function renderFrame(k) {
+      if (!sim) return;
+      const cv = $("tissue"), ctx = cv.getContext("2d");
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const xy = sim.cell_xy_um;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of xy) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+      const pad = 34, span = Math.max(maxX - minX, maxY - minY, 1);
+      const sc = Math.min(cv.width - 2 * pad, cv.height - 2 * pad) / span;
+      const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
+      const r = Math.max(7, Math.min(18, sc * 5.2));
+      const vals = fieldMode === "vm" ? sim.vmem_mV[k] : sim.ca_uM[k];
+
+      for (let i = 0; i < xy.length; i++) {
+        const sx = cv.width * 0.5 + (xy[i][0] - cx) * sc;
+        const sy = cv.height * 0.5 - (xy[i][1] - cy) * sc;
+        ctx.fillStyle = fieldMode === "vm" ? vmColor(vals[i]) : caColor(vals[i]);
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = sim.cell_types[i] === sim.clusters.astro ? "#22d3ee" : (sim.cell_types[i] === sim.clusters.inh ? "#f472b6" : "#0f172a");
+        ctx.lineWidth = sim.cell_types[i] === sim.clusters.exc ? 1.5 : 2.6;
+        ctx.stroke();
+      }
+      $("time-label").textContent = `t = ${sim.times_ms[k].toFixed(1)} ms`;
+    }
+
+    function renderLfp() {
+      if (!sim) return;
+      const cv = $("lfp-plot"), ctx = cv.getContext("2d");
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const y = sim.metrics.lfp_mV;
+      const lo = Math.min(...y), hi = Math.max(...y), span = Math.max(hi - lo, 1e-6);
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < y.length; i++) {
+        const px = 20 + (i / Math.max(1, y.length - 1)) * (cv.width - 40);
+        const py = cv.height - 20 - ((y[i] - lo) / span) * (cv.height - 40);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "11px ui-monospace,monospace";
+      ctx.fillText(`Extracellular LFP proxy [mV] (${lo.toFixed(4)} .. ${hi.toFixed(4)} mV)`, 20, 14);
+    }
+
+    $("filter").addEventListener("input", e => populateSelects(e.target.value));
+    $("scrubber").addEventListener("input", e => renderFrame(Number(e.target.value)));
+    $("mode-vm").onclick = () => { fieldMode = "vm"; renderFrame(Number($("scrubber").value)); };
+    $("mode-ca").onclick = () => { fieldMode = "ca"; renderFrame(Number($("scrubber").value)); };
+
+    $("cortex-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      $("run-btn").disabled = true;
+      $("status").textContent = "Running coupled cortical JAX simulation…";
+      try {
+        const body = {
+          nx: Number($("grid-n").value), ny: Number($("grid-n").value),
+          exc_cluster: $("exc-cluster").value, inh_cluster: $("inh-cluster").value, astro_cluster: $("astro-cluster").value,
+          n_steps: Number($("steps").value), g_exc: Number($("g-exc").value), g_inh: Number($("g-inh").value),
+          tms_pulse_amp: Number($("tms-amp").value), tms_pulse_step: Number($("tms-step").value),
+          enable_calcium: $("enable-ca").checked,
+        };
+        const resp = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Run failed");
+        sim = data;
+        $("scrubber").max = sim.vmem_mV.length - 1;
+        $("scrubber").value = sim.vmem_mV.length - 1;
+        $("m-pci").textContent = sim.metrics.pci ? sim.metrics.pci.pci.toFixed(3) : "—";
+        $("m-kuramoto").textContent = sim.metrics.kuramoto_R_mean.toFixed(3);
+        $("m-lfp").textContent = sim.metrics.lfp_peak_to_peak_mV.toFixed(4) + " mV";
+        $("m-corr").textContent = sim.metrics.vm_ca_correlation ? sim.metrics.vm_ca_correlation.peak_abs_r.toFixed(3) : "—";
+        $("status").textContent = `${sim.n_cells} cells · ${sim.n_synapses} synapses · ready`;
+        renderFrame(sim.vmem_mV.length - 1);
+        renderLfp();
+      } catch (err) {
+        $("status").textContent = err.message;
+      } finally {
+        $("run-btn").disabled = false;
+      }
+    };
+
+    (async () => {
+      try {
+        const resp = await fetch("/api/clusters");
+        const data = await resp.json();
+        allClusters = data.clusters || [];
+        $("catalog-stat").textContent = `${data.total} Allen clusters loaded`;
+        populateSelects();
+      } catch {
+        $("catalog-stat").textContent = "Offline — start `betse-next cortex-lab`";
+      }
+    })();
+  </script>
+</body>
+</html>

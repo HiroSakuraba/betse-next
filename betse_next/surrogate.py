@@ -2,9 +2,9 @@
 
 Provides:
 - generate_qmc_samples: Sobol or Latin Hypercube low-discrepancy designs via scipy.stats.qmc
-- run_qmc_sweep: JAX vmap-accelerated batch execution of QMC parameter designs
-- BioelectricSurrogate: lightweight JAX-trained MLP & Graph-Message-Passing surrogate
-  for rapid screening of bioelectric parameter spaces prior to full-PDE validation.
+- run_qmc_sweep: JAX vmap-accelerated batch execution of QMC parameter designs (FP64 or mixed FP32 ECM)
+- BioelectricMLPSurrogate: lightweight JAX-trained MLP surrogate
+- BioelectricGNNSurrogate: mesh-agnostic JAX Message-Passing GNN surrogate with float64/float32 support
 """
 
 from __future__ import annotations
@@ -72,6 +72,7 @@ def run_qmc_sweep(
     method: Literal["sobol", "lhs"] = "sobol",
     n_steps: int = 120,
     seed: int = 42,
+    precision: Literal["float64", "mixed"] = "float64",
 ) -> SurrogateDataset:
     """Run a Sobol or LHS parameter sweep in parallel via jax.vmap.
 
@@ -80,7 +81,14 @@ def run_qmc_sweep(
     - `dm_k_scale`: multiplicative K+ membrane permeability scale
     - `pump_scale`: Na+/K+-ATPase pump activity multiplier
     - `gj_scale`: gap-junction openness multiplier
+
+    Setting ``precision="mixed"`` keeps ion conservation and membrane integration in
+    FP64 while running the sparse ECM Poisson PCG solve in rescaled FP32 for higher
+    throughput on consumer GPUs (e.g., GTX 1080 / RTX).
     """
+    if precision not in ("float64", "mixed"):
+        raise ValueError(f"Unsupported precision '{precision}'. Expected 'float64' or 'mixed'.")
+
     if bounds is None:
         bounds = {
             "dm_na_scale": (0.4, 4.0),
@@ -89,12 +97,16 @@ def run_qmc_sweep(
             "gj_scale": (0.1, 1.0),
         }
 
+    run_cfg = cfg.model_copy(deep=True)
+    if precision == "mixed":
+        run_cfg.ecm.poisson_precision = "float32"
+
     names, X = generate_qmc_samples(bounds, n_samples=n_samples, method=method, seed=seed)
     name_to_col = {k: i for i, k in enumerate(names)}
 
     mesh_arr = mesh_to_jax(mesh)
-    state0 = initialize_state(cfg, mesh)
-    base_ctrl = default_controls(cfg, mesh)
+    state0 = initialize_state(run_cfg, mesh)
+    base_ctrl = default_controls(run_cfg, mesh)
     n_cells = mesh.n_cells
     n_edges = mesh.n_edges
 
@@ -115,7 +127,7 @@ def run_qmc_sweep(
         )
 
         def _body(st, _):
-            return step_state(st, mesh_arr, ctrl, cfg), None
+            return step_state(st, mesh_arr, ctrl, run_cfg), None
 
         st_end, _ = jax.lax.scan(_body, state0, None, length=n_steps)
         return st_end.vm * 1.0e3  # [mV]
@@ -246,12 +258,25 @@ class BioelectricGNNSurrogate:
     Because node and edge weights are shared across all cells and gap junctions, a GNN
     trained on small meshes generalizes zero-shot to larger, irregular, or surgically cut
     tissues while remaining 100% differentiable via `jax.grad`.
+
+    Set ``dtype="float32"`` for native FP32 training and inference on consumer GPUs.
     """
 
-    def __init__(self, in_dim: int = 6, hidden_dim: int = 24, seed: int = 0) -> None:
+    def __init__(
+        self,
+        in_dim: int = 6,
+        hidden_dim: int = 24,
+        seed: int = 0,
+        dtype: Literal["float64", "float32"] = "float64",
+    ) -> None:
+        if dtype not in ("float64", "float32"):
+            raise ValueError(f"Unsupported dtype '{dtype}'. Expected 'float64' or 'float32'.")
         self.in_dim = int(in_dim)
         self.hidden_dim = int(hidden_dim)
         self.seed = int(seed)
+        self.dtype_name: Literal["float64", "float32"] = dtype
+        self.dtype = jnp.float32 if dtype == "float32" else jnp.float64
+        self.np_dtype = np.float32 if dtype == "float32" else np.float64
         self.params: dict[str, jnp.ndarray] | None = None
         self.y_mean: float = -60.0
         self.y_std: float = 20.0
@@ -267,11 +292,12 @@ class BioelectricGNNSurrogate:
         b_upd: jnp.ndarray,
     ) -> jnp.ndarray:
         n = h.shape[0]
+        dt = h.dtype
         # Symmetric undirected message passing weighted by normalized GJ area
         m_ij = jnp.tanh((h[src] - h[dst]) @ W_msg) * w_edge[:, None]
         agg = jnp.zeros_like(h).at[dst].add(m_ij).at[src].add(-m_ij)
-        deg = jnp.zeros((n,), dtype=jnp.float64).at[dst].add(w_edge).at[src].add(w_edge)
-        agg = agg / jnp.maximum(deg[:, None], 1.0)
+        deg = jnp.zeros((n,), dtype=dt).at[dst].add(w_edge).at[src].add(w_edge)
+        agg = agg / jnp.maximum(deg[:, None], jnp.asarray(1.0, dtype=dt))
         return jnp.tanh(jnp.concatenate([h, agg], axis=1) @ W_upd + b_upd)
 
     def _forward(
@@ -308,57 +334,66 @@ class BioelectricGNNSurrogate:
         offset = 0
         for x_n, mesh, y_mV in graphs:
             n = mesh.n_cells
-            x_list.append(np.asarray(x_n, dtype=np.float64))
-            y_list.append((np.asarray(y_mV, dtype=np.float64) - self.y_mean) / self.y_std)
+            x_list.append(np.asarray(x_n, dtype=self.np_dtype))
+            y_list.append(((np.asarray(y_mV, dtype=np.float64) - self.y_mean) / self.y_std).astype(self.np_dtype))
             src_list.append(np.asarray(mesh.edge_src, dtype=np.int32) + offset)
             dst_list.append(np.asarray(mesh.edge_dst, dtype=np.int32) + offset)
             ea = np.asarray(mesh.edge_area, dtype=np.float64)
-            w_list.append(ea / max(float(np.mean(ea)), 1e-30) if ea.size else ea)
+            w_arr = (ea / max(float(np.mean(ea)), 1e-30) if ea.size else ea).astype(self.np_dtype)
+            w_list.append(w_arr)
             offset += n
 
-        X_all = jnp.asarray(np.concatenate(x_list, axis=0))
-        Y_all = jnp.asarray(np.concatenate(y_list, axis=0))
-        src_all = jnp.asarray(np.concatenate(src_list, axis=0))
-        dst_all = jnp.asarray(np.concatenate(dst_list, axis=0))
-        w_all = jnp.asarray(np.concatenate(w_list, axis=0))
+        X_all = jnp.asarray(np.concatenate(x_list, axis=0), dtype=self.dtype)
+        Y_all = jnp.asarray(np.concatenate(y_list, axis=0), dtype=self.dtype)
+        src_all = jnp.asarray(np.concatenate(src_list, axis=0), dtype=jnp.int32)
+        dst_all = jnp.asarray(np.concatenate(dst_list, axis=0), dtype=jnp.int32)
+        w_all = jnp.asarray(np.concatenate(w_list, axis=0), dtype=self.dtype)
 
         h = self.hidden_dim
         d = X_all.shape[1]
+        dt = self.dtype
         keys = jax.random.split(jax.random.PRNGKey(self.seed), 6)
         params = {
-            "W_in": jax.random.normal(keys[0], (d, h), dtype=jnp.float64) * np.sqrt(2.0 / d),
-            "b_in": jnp.zeros((h,), dtype=jnp.float64),
-            "W_msg1": jax.random.normal(keys[1], (h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
-            "W_upd1": jax.random.normal(keys[2], (2 * h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
-            "b_upd1": jnp.zeros((h,), dtype=jnp.float64),
-            "W_msg2": jax.random.normal(keys[3], (h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
-            "W_upd2": jax.random.normal(keys[4], (2 * h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
-            "b_upd2": jnp.zeros((h,), dtype=jnp.float64),
-            "W_out": jax.random.normal(keys[5], (h, 1), dtype=jnp.float64) * np.sqrt(1.0 / h),
-            "b_out": jnp.zeros((1,), dtype=jnp.float64),
+            "W_in": jax.random.normal(keys[0], (d, h), dtype=dt) * jnp.asarray(np.sqrt(2.0 / d), dtype=dt),
+            "b_in": jnp.zeros((h,), dtype=dt),
+            "W_msg1": jax.random.normal(keys[1], (h, h), dtype=dt) * jnp.asarray(np.sqrt(1.0 / h), dtype=dt),
+            "W_upd1": jax.random.normal(keys[2], (2 * h, h), dtype=dt) * jnp.asarray(np.sqrt(1.0 / h), dtype=dt),
+            "b_upd1": jnp.zeros((h,), dtype=dt),
+            "W_msg2": jax.random.normal(keys[3], (h, h), dtype=dt) * jnp.asarray(np.sqrt(1.0 / h), dtype=dt),
+            "W_upd2": jax.random.normal(keys[4], (2 * h, h), dtype=dt) * jnp.asarray(np.sqrt(1.0 / h), dtype=dt),
+            "b_upd2": jnp.zeros((h,), dtype=dt),
+            "W_out": jax.random.normal(keys[5], (h, 1), dtype=dt) * jnp.asarray(np.sqrt(1.0 / h), dtype=dt),
+            "b_out": jnp.zeros((1,), dtype=dt),
         }
+
+        l2_s = jnp.asarray(l2_reg, dtype=dt)
 
         def _loss(p):
             pred = self._forward(p, X_all, src_all, dst_all, w_all)
             mse = jnp.mean((pred - Y_all) ** 2)
-            reg = l2_reg * sum(jnp.sum(v ** 2) for k, v in p.items() if k.startswith("W_"))
+            reg = l2_s * sum(jnp.sum(v ** 2) for k, v in p.items() if k.startswith("W_"))
             return mse + reg
 
         val_and_grad = jax.jit(jax.value_and_grad(_loss))
         m = {k: jnp.zeros_like(v) for k, v in params.items()}
         v = {k: jnp.zeros_like(val) for k, val in params.items()}
-        b1, b2, eps = 0.9, 0.999, 1e-8
+        b1 = jnp.asarray(0.9, dtype=dt)
+        b2 = jnp.asarray(0.999, dtype=dt)
+        eps = jnp.asarray(1e-6 if self.dtype == jnp.float32 else 1e-8, dtype=dt)
+        lr_s = jnp.asarray(lr, dtype=dt)
 
         losses: list[float] = []
         for step in range(1, n_epochs + 1):
             lv, grads = val_and_grad(params)
             losses.append(float(lv))
+            c1 = jnp.asarray(1.0 - 0.9 ** step, dtype=dt)
+            c2 = jnp.asarray(1.0 - 0.999 ** step, dtype=dt)
             for k in params:
-                m[k] = b1 * m[k] + (1.0 - b1) * grads[k]
-                v[k] = b2 * v[k] + (1.0 - b2) * (grads[k] ** 2)
-                m_hat = m[k] / (1.0 - b1 ** step)
-                v_hat = v[k] / (1.0 - b2 ** step)
-                params[k] = params[k] - lr * m_hat / (jnp.sqrt(v_hat) + eps)
+                m[k] = b1 * m[k] + (jnp.asarray(1.0, dtype=dt) - b1) * grads[k]
+                v[k] = b2 * v[k] + (jnp.asarray(1.0, dtype=dt) - b2) * (grads[k] ** 2)
+                m_hat = m[k] / c1
+                v_hat = v[k] / c2
+                params[k] = params[k] - lr_s * m_hat / (jnp.sqrt(v_hat) + eps)
 
         self.params = params
         return losses
@@ -368,16 +403,17 @@ class BioelectricGNNSurrogate:
         if self.params is None:
             raise RuntimeError("GNN surrogate must be fitted before calling predict().")
         ea = np.asarray(mesh.edge_area, dtype=np.float64)
-        w = jnp.asarray(ea / max(float(np.mean(ea)), 1e-30) if ea.size else ea, dtype=jnp.float64)
+        w = jnp.asarray(ea / max(float(np.mean(ea)), 1e-30) if ea.size else ea, dtype=self.dtype)
         yn = self._forward(
             self.params,
-            x_nodes,
+            jnp.asarray(x_nodes, dtype=self.dtype),
             jnp.asarray(mesh.edge_src, dtype=jnp.int32),
             jnp.asarray(mesh.edge_dst, dtype=jnp.int32),
             w,
         )
-        return yn * self.y_std + self.y_mean
+        return yn * jnp.asarray(self.y_std, dtype=self.dtype) + jnp.asarray(self.y_mean, dtype=self.dtype)
 
     def predict(self, x_nodes: np.ndarray, mesh: TissueMesh) -> np.ndarray:
         """Predict per-cell Vmem [mV] on any unseen TissueMesh geometry."""
-        return np.asarray(self.predict_jax(jnp.asarray(x_nodes, dtype=jnp.float64), mesh), dtype=np.float64)
+        out = self.predict_jax(jnp.asarray(x_nodes, dtype=self.dtype), mesh)
+        return np.asarray(out, dtype=self.np_dtype)

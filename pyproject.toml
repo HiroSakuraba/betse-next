@@ -24,6 +24,7 @@ dependencies = [
 dev = ["pytest>=8.0"]
 spatial = ["h5py>=3.10"]
 cuda12 = ["jax[cuda12]>=0.4.30; sys_platform == 'linux'"]
+jupyter = ["anywidget>=0.9", "traitlets>=5.14"]
 
 [project.scripts]
 betse-next = "betse_next.cli:main"

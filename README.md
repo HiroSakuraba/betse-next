@@ -121,3 +121,23 @@ the same surviving cells can be tracked across conditions.
 - **Legacy BETSE YAML Importer (`betse_next/betse_yaml.py`)**: Safely translates Levin Lab `sim_config.yaml` files via `yaml.safe_load` into typed `SimulationConfig` objects (`import_betse_yaml`).
 - **Binary `Float32Array` WebSocket Bridge (`betse_next/bridge.py`, `viewers/betse_bridge_client.js`)**: Streams compact `BTNX` binary frames (`16 + 8*N` bytes, 60 FPS at 5,000+ cells) with runtime Binary/JSON toggling, wired into the Live Bridge, 3D, Morphogenesis, and Neuro-Glial viewers.
 - **CLI & GitHub Actions CI (`betse_next/cli.py`, `.github/workflows/ci.yml`)**: `betse-next list-presets | run | sweep | serve | import-yaml` plus automated Python 3.11/3.12 CI testing.
+
+
+## Expanded Bioelectric Wound Lab & 387-Cluster Allen Cortex Workbench
+
+- **Expanded Wound Bioelectric Lab (`betse_next/wound_replay.py`, `betse_next/wound_workbench.py`)**: Multi-preset selection (`mammalian_epithelium`, `planarian_blastema`, `axolotl_blastema`, `xenopus_embryo`, `cancer_depolarized`, `mammalian_excitable`), pharmacological gap-junction & Na+/K+-ATPase pump scaling, depolarization-gated mitosis toggle, coupled mechanosensitive Piezo1 → $	ext{Ca}^{2+}$ wound waves, and one-click `jax.grad` inverse-design rescue (`optimize_rescue=True`).
+- **387-Cluster Allen Cortex & Emergence Workbench (`betse_next/neuroglial_workbench.py`, `betse_next/observables.py`)**: Backed directly by `trimmed_means_bioelectric.csv` (37 genes × 387 Allen clusters), coupling AMPA/NMDA/GABA-A synapses, Cx36/Cx43 gap junctions, astrocytic $	ext{Ca}^{2+}$ waves, and focal TMS-like pulses with live LFP dipole proxy, Kuramoto phase coherence $R(t)$, $V_{	ext{mem}} \leftrightarrow 	ext{Ca}^{2+}$ cross-correlation, and Lempel-Ziv Perturbation Complexity Index (PCI). Launch via `betse-next cortex-lab --port 8767`.
+
+
+## Large-Scale Solvers, 2.5D Organoid Morphogenesis & Mixed-Precision Surrogates
+
+- **Two-Level Graph-Voronoi ECM Preconditioner (`betse_next/ecm.py`)**: SPD symmetric V-cycle preconditioner (`preconditioner="two_level"`) using $O(E)$ bit-packed multi-source BFS graph-Voronoi aggregates and exact Galerkin coarse solves, cutting PCG iterations by >2x over Jacobi on 400+ cell heterogeneous tissues while preserving FP32 mixed-precision rescaling.
+- **2.5D Curved Organoid Morphogenesis (`betse_next/morphogenesis3d.py`)**: Ion-conserving curved-manifold ablation (`ablate_cells_3d`, `remap_state_3d_conserving`), differentiable `jax.grad` 3D vertex relaxation with $V_\text{mem}$-coupled apical/radial folding (`relax_organoid_mechanics_3d`), and Piezo1-coupled multi-epoch organoid wound healing (`run_organoid_morphogenesis`).
+- **Mixed-Precision QMC Sweeps, Native FP32 GNN & Benchmark Comparison (`betse_next/surrogate.py`, `betse_next/benchmark.py`)**: `run_qmc_sweep(..., precision="mixed")`, native `float32` training/inference in `BioelectricGNNSurrogate(dtype="float32")`, and `compare_benchmark_reports(baseline, candidate)` for CPU-vs-GPU speedup and FP32-vs-FP64 error audits.
+
+
+## Portable Experiment Bundles, GitHub Pages Demos & Jupyter Widgets
+
+- **Portable Checksummed Bundles (`betse_next/bundles.py`)**: Create versioned (`schema_version: "1.0"`) experiment directories bundling `config.json`, `trajectory.zarr`, offline `replay.html`, and SHA-256 `manifest.json` (`betse-next bundle --out ./exp_bundle --type wound`, `betse-next replay ./exp_bundle/manifest.json`).
+- **GitHub Pages Demo Gallery (`.github/workflows/pages.yml`)**: Automated static site builder (`betse-next build-pages --out _site`) publishing offline JAX wound replays alongside all interactive browser viewers.
+- **Jupyter `anywidget` & `_repr_html_()` Wrappers (`betse_next/widget.py`)**: Drop-in `WoundReplayWidget` and `LiveBridgeWidget` for JupyterLab/VS Code/Colab notebooks (optional `pip install -e '.[jupyter]'` for live `anywidget` traitlet sync).
