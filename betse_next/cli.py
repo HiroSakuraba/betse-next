@@ -58,6 +58,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_wound.add_argument("--out", type=Path, required=True, help="Output HTML path.")
     p_wound.add_argument("--seed", type=int, default=11)
     p_wound.add_argument("--epochs", type=int, default=20, help="Number of post-cut frames per condition.")
+    p_wound.add_argument("--experiment", type=Path, help="Run a saved workbench experiment JSON.")
+
+    p_workbench = sub.add_parser("serve-wound", help="Open a local wound experiment workbench.")
+    p_workbench.add_argument("--port", type=int, default=8766, help="Local listening port.")
 
     # sweep
     p_sw = sub.add_parser("sweep", help="Run a parallel Sobol/LHS QMC parameter sweep via jax.vmap.")
@@ -132,14 +136,28 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "wound-replay":
-        from betse_next.wound_replay import write_wound_replay
+        from betse_next.wound_replay import WoundExperiment, write_wound_replay
 
         if args.seed < 0 or args.epochs < 1:
             parser.error("wound-replay requires a nonnegative seed and at least one epoch")
-        replay = write_wound_replay(args.out, seed=args.seed, epochs=args.epochs)
+        try:
+            design = None if args.experiment is None else WoundExperiment.model_validate_json(
+                args.experiment.read_text(encoding="utf-8"),
+            )
+            replay = write_wound_replay(args.out, seed=args.seed, epochs=args.epochs, experiment=design)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
         print(json.dumps({"output": str(args.out), "cut_cells": replay["cut_cells"],
                           "conditions": [run["label"] for run in replay["runs"]],
-                          "frames_per_condition": args.epochs + 1}))
+                          "frames_per_condition": len(replay["runs"][0]["frames"])}))
+        return 0
+
+    if args.command == "serve-wound":
+        from betse_next.wound_workbench import serve_wound_workbench
+
+        if not 0 <= args.port <= 65535:
+            parser.error("serve-wound requires a port from 0 to 65535")
+        serve_wound_workbench(args.port)
         return 0
 
     if args.command == "serve":

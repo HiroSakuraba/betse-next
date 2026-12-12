@@ -66,3 +66,21 @@ def test_division_partitions_parent_inventory_and_static_bath_stays_fixed():
     moved = build_voronoi_from_points(mesh.cell_xy * [1.1, 1])
     static, _, _ = remap_state_after_remesh(mesh, moved, state, ecm_enabled=False)
     np.testing.assert_array_equal(static.c_env, state.c_env)
+
+
+def test_workbench_slit_branches_at_scheduled_cut():
+    from betse_next.wound_replay import WoundExperiment, render_replay, run_wound_replay
+
+    design = WoundExperiment(epochs=3, cut_epoch=2, cut_points_um=((-15, 0), (15, 0)))
+    replay = run_wound_replay(experiment=design)
+    intact, reduced = replay["runs"]
+    assert replay["experiment"] == design.model_dump(mode="json")
+    assert replay["cut_frame"] == 2
+    assert intact["frames"][:2] == reduced["frames"][:2]
+    assert [f["time"] for f in intact["frames"]] == [0, 0.02, 0.04, 0.06]
+    assert 0 < replay["cut_cells"] < replay["cell_count"] - 3
+    assert intact["removed_fmol"] == reduced["removed_fmol"]
+    assert intact["frames"][2]["ids"] == reduced["frames"][2]["ids"]
+    assert len(intact["frames"][2]["ids"]) == replay["cell_count"] - replay["cut_cells"]
+    assert intact["frames"][2]["fields"]["voltage"] != reduced["frames"][2]["fields"]["voltage"]
+    assert 'id="replay" type="application/json">{' in render_replay(replay)
