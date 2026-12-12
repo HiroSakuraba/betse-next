@@ -53,6 +53,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--adaptive", action="store_true", help="Use pure-JAX XLA adaptive stepping.")
     p_run.add_argument("--stream-zarr", type=str, default=None, help="Stream trajectory directly to Zarr v3 store.")
     p_run.add_argument("--out", type=str, default=None, help="Save trajectory to Zarr v3 store.")
+    p_run.add_argument("--precision", choices=("float64", "mixed"), default="float64",
+                       help="Mixed uses FP32 for ECM Poisson and FP64 for the remaining state and physics.")
+
+    p_bench = sub.add_parser("benchmark", help="Measure JAX solver throughput and precision error.")
+    p_bench.add_argument("--sizes", nargs="+", type=int, default=[100, 1000, 10000, 50000])
+    p_bench.add_argument("--device", choices=("cpu", "gpu", "both"), default="cpu")
+    p_bench.add_argument("--precision", choices=("float64", "mixed", "both"), default="both")
+    p_bench.add_argument("--steps", type=int, default=20)
+    p_bench.add_argument("--repeats", type=int, default=3)
+    p_bench.add_argument("--seed", type=int, default=11)
+    p_bench.add_argument("--out", type=Path, help="Write the JSON result to this file.")
 
     p_wound = sub.add_parser("wound-replay", help="Run and export a paired wound study as offline HTML.")
     p_wound.add_argument("--out", type=Path, required=True, help="Output HTML path.")
@@ -101,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "run":
         cfg = _resolve_config(args.preset, args.nx, args.ny, args.time)
+        cfg.ecm.poisson_precision = "float32" if args.precision == "mixed" else "float64"
         mesh = build_voronoi_tissue(cfg.tissue)
         if args.adaptive:
             st, n_acc, n_rej = run_jax_adaptive_simulation(cfg, mesh, t_end=args.time)
@@ -117,6 +129,21 @@ def main(argv: list[str] | None = None) -> int:
         if args.out:
             save_trajectory_zarr(res, args.out)
         print(json.dumps({"n_cells": mesh.n_cells, "frames": int(res.vmem.shape[0]), "mean_vmem_mV": round(mean_vm, 2)}))
+        return 0
+
+    if args.command == "benchmark":
+        from betse_next.benchmark import run_benchmark
+
+        try:
+            report = run_benchmark(args.sizes, device=args.device, precision=args.precision,
+                                   steps=args.steps, repeats=args.repeats, seed=args.seed)
+        except ValueError as error:
+            parser.error(str(error))
+        payload = json.dumps(report, indent=2, allow_nan=False)
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(payload + "\n", encoding="utf-8")
+        print(payload)
         return 0
 
     if args.command == "sweep":

@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 spatial = ["h5py>=3.10"]
+cuda12 = ["jax[cuda12]>=0.4.30; sys_platform == 'linux'"]
 
 [project.scripts]
 betse-next = "betse_next.cli:main"

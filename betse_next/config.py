@@ -75,6 +75,9 @@ class ECMConfig(BaseModel):
     tortuosity: PositiveFloat = Field(0.5, description="ECM diffusion tortuosity factor")
     D_env: tuple[float, ...] = (1.33e-9, 1.96e-9, 2.03e-9, 1.0e-11)
     bath_relax_rate: float = Field(0.5, ge=0.0, description="Boundary bath exchange rate [1/s]")
+    poisson_precision: Literal["float64", "float32"] = Field(
+        "float64", description="Working precision for the ECM Poisson solve. Ion state stays float64.",
+    )
 
 
 class GapJunctionConfig(BaseModel):
