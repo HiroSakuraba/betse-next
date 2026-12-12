@@ -3,6 +3,8 @@
 from betse_next.adaptive import (
     AdaptiveSimulationResult,
     run_adaptive_simulation,
+    run_differentiable_adaptive_scan,
+    run_jax_adaptive_simulation,
     run_scipy_bdf_simulation,
 )
 from betse_next.atlas_importer import (
@@ -15,6 +17,14 @@ from betse_next.atlas_importer import (
     load_mini_atlas_presets,
 )
 from betse_next.bridge import LiveSimulationBridge
+from betse_next.calcium import (
+    CalciumConfig,
+    CalciumState,
+    compute_kca_current,
+    init_calcium_state,
+    run_calcium_wave_simulation,
+    step_calcium,
+)
 from betse_next.channels import ChannelState, init_channel_state, step_channels
 from betse_next.config import (
     ChannelConfig,
@@ -35,7 +45,11 @@ from betse_next.control import (
     PIBioelectricController,
     run_control_benchmark,
 )
-from betse_next.ecm import solve_ecm_potential, step_ecm_concentrations
+from betse_next.ecm import (
+    solve_ecm_potential,
+    solve_ecm_potential_with_stats,
+    step_ecm_concentrations,
+)
 from betse_next.env import BioelectricTissueEnv
 from betse_next.grn import (
     CompiledGRN,
@@ -101,10 +115,21 @@ from betse_next.storage import (
     save_trajectory_zarr,
 )
 from betse_next.surrogate import (
+    BioelectricGNNSurrogate,
     BioelectricMLPSurrogate,
     SurrogateDataset,
+    build_gnn_node_features,
     generate_qmc_samples,
     run_qmc_sweep,
+)
+from betse_next.synapses import (
+    SynapticConfig,
+    SynapticGraph,
+    SynapticState,
+    build_cortical_synapses,
+    init_synaptic_state,
+    run_neuroglial_synaptic_simulation,
+    step_synapses,
 )
 
 __all__ = [
@@ -112,9 +137,12 @@ __all__ = [
     "AdaptiveSimulationResult",
     "AnimalPresetMetadata",
     "BIOELECTRIC_GENE_GROUPS",
+    "BioelectricGNNSurrogate",
     "BioelectricMLPSurrogate",
     "BioelectricMPC",
     "BioelectricTissueEnv",
+    "CalciumConfig",
+    "CalciumState",
     "ChannelConfig",
     "ChannelState",
     "CompiledGRN",
@@ -141,6 +169,9 @@ __all__ = [
     "SpeciesSpec",
     "StreamingZarrWriter",
     "SurrogateDataset",
+    "SynapticConfig",
+    "SynapticGraph",
+    "SynapticState",
     "TissueConfig",
     "TissueMesh",
     "TissueMesh3D",
@@ -148,7 +179,9 @@ __all__ = [
     "ablate_cells",
     "build_3d_tissue",
     "build_cortical_neuroglial_tissue",
+    "build_cortical_synapses",
     "build_curved_sheet",
+    "build_gnn_node_features",
     "build_heterogeneous_tissue",
     "build_organoid_sphere",
     "build_tumor_in_epithelium",
@@ -156,6 +189,7 @@ __all__ = [
     "build_voronoi_tissue",
     "compile_grn",
     "compute_cell_strain",
+    "compute_kca_current",
     "divide_depolarized_cells",
     "electroflux_ghk",
     "expression_dict_to_preset",
@@ -166,7 +200,9 @@ __all__ = [
     "grn_feedback_dm_scale",
     "harris_gj_step",
     "import_trimmed_means_csv",
+    "init_calcium_state",
     "init_channel_state",
+    "init_synaptic_state",
     "initialize_state",
     "list_animal_presets",
     "load_mini_atlas_presets",
@@ -181,9 +217,13 @@ __all__ = [
     "remap_state_after_remesh",
     "repressilator_bioelectric_grn",
     "run_adaptive_simulation",
+    "run_calcium_wave_simulation",
     "run_control_benchmark",
     "run_coupled_grn_simulation",
+    "run_differentiable_adaptive_scan",
+    "run_jax_adaptive_simulation",
     "run_morphogenesis",
+    "run_neuroglial_synaptic_simulation",
     "run_parameter_sweep",
     "run_qmc_sweep",
     "run_scipy_bdf_simulation",
@@ -192,10 +232,13 @@ __all__ = [
     "save_preset_json",
     "save_trajectory_zarr",
     "solve_ecm_potential",
+    "solve_ecm_potential_with_stats",
+    "step_calcium",
     "step_channels",
     "step_compiled_grn",
     "step_ecm_concentrations",
     "step_state",
+    "step_synapses",
     "summarize_by_cell_type",
     "vertex_mechanical_energy",
 ]

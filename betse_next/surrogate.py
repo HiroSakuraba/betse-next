@@ -216,3 +216,168 @@ class BioelectricMLPSurrogate:
         z = jnp.tanh(Xn @ self.params["W1"] + self.params["b1"])
         Yn = z @ self.params["W2"] + self.params["b2"]
         return np.asarray(Yn * self.y_std + self.y_mean, dtype=np.float64)
+
+
+def build_gnn_node_features(
+    mesh: TissueMesh,
+    dm_na_scale: np.ndarray | float = 1.0,
+    dm_k_scale: np.ndarray | float = 1.0,
+    pump_scale: np.ndarray | float = 1.0,
+) -> np.ndarray:
+    """Build topology-agnostic per-cell node features (N, 6) for BioelectricGNNSurrogate."""
+    n = mesh.n_cells
+    na = np.broadcast_to(np.asarray(dm_na_scale, dtype=np.float64), (n,))
+    kk = np.broadcast_to(np.asarray(dm_k_scale, dtype=np.float64), (n,))
+    pm = np.broadcast_to(np.asarray(pump_scale, dtype=np.float64), (n,))
+
+    deg = np.zeros((n,), dtype=np.float64)
+    np.add.at(deg, mesh.edge_src, 1.0)
+    np.add.at(deg, mesh.edge_dst, 1.0)
+    deg_norm = deg / 6.0
+
+    vol_norm = np.asarray(mesh.cell_vol, dtype=np.float64) / max(float(np.mean(mesh.cell_vol)), 1e-30)
+    bnd = np.asarray(mesh.is_boundary, dtype=np.float64)
+    return np.stack([na, kk, pm, deg_norm, vol_norm, bnd], axis=1)
+
+
+class BioelectricGNNSurrogate:
+    """Mesh-agnostic 2-layer Message-Passing Graph Neural Network surrogate in pure JAX.
+
+    Because node and edge weights are shared across all cells and gap junctions, a GNN
+    trained on small meshes generalizes zero-shot to larger, irregular, or surgically cut
+    tissues while remaining 100% differentiable via `jax.grad`.
+    """
+
+    def __init__(self, in_dim: int = 6, hidden_dim: int = 24, seed: int = 0) -> None:
+        self.in_dim = int(in_dim)
+        self.hidden_dim = int(hidden_dim)
+        self.seed = int(seed)
+        self.params: dict[str, jnp.ndarray] | None = None
+        self.y_mean: float = -60.0
+        self.y_std: float = 20.0
+
+    @staticmethod
+    def _mp_layer(
+        h: jnp.ndarray,
+        src: jnp.ndarray,
+        dst: jnp.ndarray,
+        w_edge: jnp.ndarray,
+        W_msg: jnp.ndarray,
+        W_upd: jnp.ndarray,
+        b_upd: jnp.ndarray,
+    ) -> jnp.ndarray:
+        n = h.shape[0]
+        # Symmetric undirected message passing weighted by normalized GJ area
+        m_ij = jnp.tanh((h[src] - h[dst]) @ W_msg) * w_edge[:, None]
+        agg = jnp.zeros_like(h).at[dst].add(m_ij).at[src].add(-m_ij)
+        deg = jnp.zeros((n,), dtype=jnp.float64).at[dst].add(w_edge).at[src].add(w_edge)
+        agg = agg / jnp.maximum(deg[:, None], 1.0)
+        return jnp.tanh(jnp.concatenate([h, agg], axis=1) @ W_upd + b_upd)
+
+    def _forward(
+        self,
+        params: dict[str, jnp.ndarray],
+        x_nodes: jnp.ndarray,
+        src: jnp.ndarray,
+        dst: jnp.ndarray,
+        w_edge: jnp.ndarray,
+    ) -> jnp.ndarray:
+        h0 = jnp.tanh(x_nodes @ params["W_in"] + params["b_in"])
+        h1 = self._mp_layer(
+            h0, src, dst, w_edge, params["W_msg1"], params["W_upd1"], params["b_upd1"]
+        )
+        h2 = self._mp_layer(
+            h1, src, dst, w_edge, params["W_msg2"], params["W_upd2"], params["b_upd2"]
+        )
+        return (h2 @ params["W_out"] + params["b_out"]).squeeze(-1)
+
+    def fit(
+        self,
+        graphs: list[tuple[np.ndarray, TissueMesh, np.ndarray]],
+        n_epochs: int = 250,
+        lr: float = 1.5e-2,
+        l2_reg: float = 1.0e-4,
+    ) -> list[float]:
+        """Train on a list of (node_features (N_i, D), mesh_i, target_vmem_mV (N_i,)) graphs."""
+        all_y = np.concatenate([g[2] for g in graphs], axis=0)
+        self.y_mean = float(np.mean(all_y))
+        self.y_std = max(float(np.std(all_y)), 1.0)
+
+        # Pack into one disconnected super-graph for single-kernel XLA training
+        x_list, y_list, src_list, dst_list, w_list = [], [], [], [], []
+        offset = 0
+        for x_n, mesh, y_mV in graphs:
+            n = mesh.n_cells
+            x_list.append(np.asarray(x_n, dtype=np.float64))
+            y_list.append((np.asarray(y_mV, dtype=np.float64) - self.y_mean) / self.y_std)
+            src_list.append(np.asarray(mesh.edge_src, dtype=np.int32) + offset)
+            dst_list.append(np.asarray(mesh.edge_dst, dtype=np.int32) + offset)
+            ea = np.asarray(mesh.edge_area, dtype=np.float64)
+            w_list.append(ea / max(float(np.mean(ea)), 1e-30) if ea.size else ea)
+            offset += n
+
+        X_all = jnp.asarray(np.concatenate(x_list, axis=0))
+        Y_all = jnp.asarray(np.concatenate(y_list, axis=0))
+        src_all = jnp.asarray(np.concatenate(src_list, axis=0))
+        dst_all = jnp.asarray(np.concatenate(dst_list, axis=0))
+        w_all = jnp.asarray(np.concatenate(w_list, axis=0))
+
+        h = self.hidden_dim
+        d = X_all.shape[1]
+        keys = jax.random.split(jax.random.PRNGKey(self.seed), 6)
+        params = {
+            "W_in": jax.random.normal(keys[0], (d, h), dtype=jnp.float64) * np.sqrt(2.0 / d),
+            "b_in": jnp.zeros((h,), dtype=jnp.float64),
+            "W_msg1": jax.random.normal(keys[1], (h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
+            "W_upd1": jax.random.normal(keys[2], (2 * h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
+            "b_upd1": jnp.zeros((h,), dtype=jnp.float64),
+            "W_msg2": jax.random.normal(keys[3], (h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
+            "W_upd2": jax.random.normal(keys[4], (2 * h, h), dtype=jnp.float64) * np.sqrt(1.0 / h),
+            "b_upd2": jnp.zeros((h,), dtype=jnp.float64),
+            "W_out": jax.random.normal(keys[5], (h, 1), dtype=jnp.float64) * np.sqrt(1.0 / h),
+            "b_out": jnp.zeros((1,), dtype=jnp.float64),
+        }
+
+        def _loss(p):
+            pred = self._forward(p, X_all, src_all, dst_all, w_all)
+            mse = jnp.mean((pred - Y_all) ** 2)
+            reg = l2_reg * sum(jnp.sum(v ** 2) for k, v in p.items() if k.startswith("W_"))
+            return mse + reg
+
+        val_and_grad = jax.jit(jax.value_and_grad(_loss))
+        m = {k: jnp.zeros_like(v) for k, v in params.items()}
+        v = {k: jnp.zeros_like(val) for k, val in params.items()}
+        b1, b2, eps = 0.9, 0.999, 1e-8
+
+        losses: list[float] = []
+        for step in range(1, n_epochs + 1):
+            lv, grads = val_and_grad(params)
+            losses.append(float(lv))
+            for k in params:
+                m[k] = b1 * m[k] + (1.0 - b1) * grads[k]
+                v[k] = b2 * v[k] + (1.0 - b2) * (grads[k] ** 2)
+                m_hat = m[k] / (1.0 - b1 ** step)
+                v_hat = v[k] / (1.0 - b2 ** step)
+                params[k] = params[k] - lr * m_hat / (jnp.sqrt(v_hat) + eps)
+
+        self.params = params
+        return losses
+
+    def predict_jax(self, x_nodes: jnp.ndarray, mesh: TissueMesh) -> jnp.ndarray:
+        """Differentiable JAX prediction of per-cell Vmem [mV] on any TissueMesh."""
+        if self.params is None:
+            raise RuntimeError("GNN surrogate must be fitted before calling predict().")
+        ea = np.asarray(mesh.edge_area, dtype=np.float64)
+        w = jnp.asarray(ea / max(float(np.mean(ea)), 1e-30) if ea.size else ea, dtype=jnp.float64)
+        yn = self._forward(
+            self.params,
+            x_nodes,
+            jnp.asarray(mesh.edge_src, dtype=jnp.int32),
+            jnp.asarray(mesh.edge_dst, dtype=jnp.int32),
+            w,
+        )
+        return yn * self.y_std + self.y_mean
+
+    def predict(self, x_nodes: np.ndarray, mesh: TissueMesh) -> np.ndarray:
+        """Predict per-cell Vmem [mV] on any unseen TissueMesh geometry."""
+        return np.asarray(self.predict_jax(jnp.asarray(x_nodes, dtype=jnp.float64), mesh), dtype=np.float64)

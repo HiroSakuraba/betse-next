@@ -880,3 +880,236 @@ def test_live_websocket_bridge_roundtrip():
             await server.wait_closed()
 
     asyncio.run(_run_roundtrip())
+
+
+def test_calcium_er_ip3_wave_and_kca_feedback():
+    """Verify localized IP3 stimulus triggers CICR Ca2+ wave propagation and K_Ca hyperpolarization."""
+    from betse_next import (
+        CalciumConfig,
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+        run_calcium_wave_simulation,
+    )
+
+    cfg = SimulationConfig(
+        tissue=TissueConfig(nx=6, ny=6, circular_clip=True, seed=21),
+        solver=SolverConfig(dt=5e-3, total_time=1.0),
+    )
+    mesh = build_voronoi_tissue(cfg.tissue)
+    ca_cfg = CalciumConfig()
+
+    # Stimulate left-edge cells with IP3 agonist
+    left = mesh.cell_xy[:, 0] < -1.5e-5
+    stim = jnp.where(jnp.asarray(left), 1.5, 0.0)
+
+    st_end, ca_end, vm_traj, ca_traj = run_calcium_wave_simulation(
+        cfg, mesh, ca_cfg=ca_cfg, n_steps=160, dt=5e-3, ip3_stim=stim
+    )
+    assert np.all(np.isfinite(np.asarray(vm_traj)))
+    assert np.all(np.isfinite(np.asarray(ca_traj)))
+
+    ca_left = float(np.mean(np.asarray(ca_end.ca_cyt)[left]))
+    ca_mid = float(np.mean(np.asarray(ca_end.ca_cyt)[~left]))
+    assert ca_left > 0.35, f"Expected CICR Ca2+ elevation on stimulated side, got {ca_left:.3f} uM"
+    assert ca_mid > ca_cfg.ca_cyt_init + 0.01, "Expected GJ-propagated Ca2+/IP3 elevation in neighbors"
+
+    # Verify exact jax.grad through coupled bioelectric + Ca2+ wave solver
+    def _ca_loss(stim_vec):
+        _, ca_f, _, _ = run_calcium_wave_simulation(
+            cfg, mesh, ca_cfg=ca_cfg, n_steps=20, dt=5e-3, ip3_stim=stim_vec
+        )
+        return jnp.mean((ca_f.ca_cyt - 0.5) ** 2)
+
+    g_stim = jax.grad(_ca_loss)(stim)
+    assert np.all(np.isfinite(np.asarray(g_stim)))
+    assert float(np.linalg.norm(np.asarray(g_stim))) > 1e-6
+
+
+def test_neuroglial_chemical_synapses_ampa_nmda_gaba():
+    """Verify directed AMPA/NMDA/GABA-A synapses drive postsynaptic depolarization on cortical neuro-glia."""
+    from betse_next import (
+        TissueConfig,
+        build_cortical_neuroglial_tissue,
+        build_cortical_synapses,
+        build_voronoi_tissue,
+        run_neuroglial_synaptic_simulation,
+    )
+
+    mesh = build_voronoi_tissue(TissueConfig(nx=7, ny=7, circular_clip=True, seed=22))
+    het = build_cortical_neuroglial_tissue(mesh, seed=22)
+    graph = build_cortical_synapses(het, max_radius_um=60.0, g_exc=0.20, g_inh=0.22, seed=22)
+    assert int(graph.pre_idx.shape[0]) > 10
+
+    # Verify astrocytes and OPCs have zero chemical synaptic endpoints
+    cell_types = [str(c) for c in het.cell_types]
+    for idx in np.concatenate([np.asarray(graph.pre_idx), np.asarray(graph.post_idx)]):
+        cname = cell_types[int(idx)].lower()
+        assert "astro" not in cname and "opc" not in cname
+
+    # Depolarize one excitatory neuron to trigger AMPA/NMDA EPSP in postsynaptic targets
+    exc_mask = np.array(["m1_it" in ct.lower() for ct in cell_types])
+    exc_cells = np.where(exc_mask)[0]
+    assert len(exc_cells) > 0
+    driver = int(exc_cells[0])
+
+    # Baseline without drive vs with depolarizing current clamp on driver
+    _, _, vm_base = run_neuroglial_synaptic_simulation(het, graph, n_steps=40, dt=2e-3)
+    drive_i = jnp.zeros((het.mesh.n_cells,), dtype=jnp.float64).at[driver].set(0.35)
+    st_drv, syn_drv, vm_drv = run_neuroglial_synaptic_simulation(
+        het, graph, n_steps=40, dt=2e-3, extra_v_clamp_i=drive_i
+    )
+    assert np.all(np.isfinite(np.asarray(vm_drv)))
+    assert float(np.max(np.asarray(syn_drv.s_ampa))) > 1e-3
+    assert float(np.mean(np.asarray(vm_drv[-1]) - np.asarray(vm_base[-1]))) > 0.0
+
+
+def test_pure_jax_adaptive_while_loop_and_differentiable_scan():
+    """Verify XLA while_loop adaptive stepping and reverse-mode jax.grad through adaptive scan."""
+    from betse_next import (
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+        run_differentiable_adaptive_scan,
+        run_jax_adaptive_simulation,
+    )
+    from betse_next.physics import default_controls
+
+    cfg = SimulationConfig(
+        tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=23),
+        solver=SolverConfig(dt=5e-3, total_time=0.20),
+    )
+    mesh = build_voronoi_tissue(cfg.tissue)
+
+    st_end, n_acc, n_rej = run_jax_adaptive_simulation(
+        cfg, mesh, t_end=0.20, dt_init=2e-3, dt_min=5e-4, dt_max=2.5e-2
+    )
+    assert n_acc >= 5
+    assert abs(float(st_end.t) - 0.20) < 1e-9
+    assert np.all(np.isfinite(np.asarray(st_end.vm)))
+
+    base_ctrl = default_controls(cfg, mesh)
+
+    def _adaptive_loss(dm_na):
+        ctrl = base_ctrl._replace(dm_scale=base_ctrl.dm_scale.at[0].set(dm_na))
+        st_f = run_differentiable_adaptive_scan(
+            cfg, mesh, controls=ctrl, t_end=0.10, max_steps=30, dt_init=5e-3
+        )
+        return jnp.mean((st_f.vm - (-0.045)) ** 2)
+
+    grad_na = jax.grad(_adaptive_loss)(jnp.ones((mesh.n_cells,), dtype=jnp.float64))
+    assert np.all(np.isfinite(np.asarray(grad_na)))
+    assert float(np.linalg.norm(np.asarray(grad_na))) > 1e-6
+
+
+def test_jacobi_preconditioned_ecm_poisson_solver():
+    """Verify Jacobi-preconditioned ECM PCG matches unpreconditioned CG with fewer or equal iterations."""
+    from betse_next import (
+        ECMConfig,
+        SimulationConfig,
+        TissueConfig,
+        build_voronoi_tissue,
+        initialize_state,
+        solve_ecm_potential_with_stats,
+    )
+    from betse_next.physics import mesh_to_jax
+
+    cfg = SimulationConfig(
+        tissue=TissueConfig(nx=16, ny=16, circular_clip=True, seed=24),
+        ecm=ECMConfig(enabled=True),
+    )
+    mesh = build_voronoi_tissue(cfg.tissue)
+    mesh_arr = mesh_to_jax(mesh)
+    st = initialize_state(cfg, mesh)
+
+    # Heterogeneous conductivity & localized current dipole to stress-test CG conditioning
+    rng = np.random.default_rng(24)
+    c_env_het = np.asarray(st.c_env, dtype=np.float64).copy()
+    c_env_het *= rng.uniform(0.2, 4.0, size=(1, mesh.n_cells))
+    i_mem = jnp.asarray(np.sin(mesh.cell_xy[:, 0] * 4e4) * 0.05, dtype=jnp.float64)
+
+    phi_none, it_none, res_none = solve_ecm_potential_with_stats(
+        i_mem, jnp.asarray(c_env_het), mesh_arr, cfg, preconditioner="none", tol=1e-7, maxiter=250
+    )
+    phi_jac, it_jac, res_jac = solve_ecm_potential_with_stats(
+        i_mem, jnp.asarray(c_env_het), mesh_arr, cfg, preconditioner="jacobi", tol=1e-7, maxiter=250
+    )
+    assert res_jac < 1e-6
+    assert it_jac <= it_none
+    np.testing.assert_allclose(np.asarray(phi_jac), np.asarray(phi_none), atol=1e-6, rtol=1e-4)
+
+
+def test_mesh_agnostic_gnn_surrogate_zero_shot_generalization():
+    """Train BioelectricGNNSurrogate on small meshes and verify zero-shot prediction on a larger mesh."""
+    from betse_next import (
+        BioelectricGNNSurrogate,
+        SimulationConfig,
+        SolverConfig,
+        TissueConfig,
+        build_gnn_node_features,
+        build_voronoi_tissue,
+        run_simulation,
+    )
+    from betse_next.physics import default_controls
+
+    cfg_small = SimulationConfig(
+        tissue=TissueConfig(nx=5, ny=5, circular_clip=True, seed=30),
+        solver=SolverConfig(dt=5e-3, total_time=0.20, sample_every=20),
+    )
+    mesh_small = build_voronoi_tissue(cfg_small.tissue)
+    base_small = default_controls(cfg_small, mesh_small)
+
+    train_graphs = []
+    for na_s, k_s, pm_s in [
+        (0.6, 1.4, 1.2),
+        (1.0, 1.0, 1.0),
+        (2.5, 0.8, 0.9),
+        (3.5, 0.7, 0.8),
+        (1.8, 1.2, 1.3),
+        (0.8, 0.9, 0.7),
+    ]:
+        dm = base_small.dm_scale.at[0].set(base_small.dm_scale[0] * na_s).at[1].set(
+            base_small.dm_scale[1] * k_s
+        )
+        ctrl = base_small._replace(
+            dm_scale=dm,
+            pump_block=jnp.full((mesh_small.n_cells,), pm_s, dtype=jnp.float64),
+        )
+        res = run_simulation(cfg_small, mesh_small, controls=ctrl)
+        x_f = build_gnn_node_features(mesh_small, dm_na_scale=na_s, dm_k_scale=k_s, pump_scale=pm_s)
+        train_graphs.append((x_f, mesh_small, res.vmem[-1] * 1e3))
+
+    gnn = BioelectricGNNSurrogate(in_dim=6, hidden_dim=20, seed=0)
+    losses = gnn.fit(train_graphs, n_epochs=220, lr=1.5e-2)
+    assert losses[-1] < losses[0] * 0.25
+
+    # Zero-shot test on a larger, unseen mesh (7x7 circular tissue, different cell count & topology)
+    cfg_large = SimulationConfig(
+        tissue=TissueConfig(nx=7, ny=7, circular_clip=True, seed=99),
+        solver=SolverConfig(dt=5e-3, total_time=0.20, sample_every=20),
+    )
+    mesh_large = build_voronoi_tissue(cfg_large.tissue)
+    base_large = default_controls(cfg_large, mesh_large)
+    dm_l = base_large.dm_scale.at[0].set(base_large.dm_scale[0] * 1.5).at[1].set(
+        base_large.dm_scale[1] * 1.1
+    )
+    ctrl_l = base_large._replace(
+        dm_scale=dm_l,
+        pump_block=jnp.full((mesh_large.n_cells,), 1.05, dtype=jnp.float64),
+    )
+    res_large = run_simulation(cfg_large, mesh_large, controls=ctrl_l)
+    x_large = build_gnn_node_features(mesh_large, dm_na_scale=1.5, dm_k_scale=1.1, pump_scale=1.05)
+
+    pred_large = gnn.predict(x_large, mesh_large)
+    assert pred_large.shape == (mesh_large.n_cells,)
+    mae = float(np.mean(np.abs(pred_large - res_large.vmem[-1] * 1e3)))
+    assert mae < 4.5, f"GNN zero-shot MAE on unseen mesh too high: {mae:.2f} mV"
+
+    # Verify jax.grad through GNN prediction on unseen mesh
+    g_x = jax.grad(lambda x: jnp.mean(gnn.predict_jax(x, mesh_large)))(
+        jnp.asarray(x_large, dtype=jnp.float64)
+    )
+    assert np.all(np.isfinite(np.asarray(g_x)))
+    assert float(np.linalg.norm(np.asarray(g_x))) > 1e-6

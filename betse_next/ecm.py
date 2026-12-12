@@ -1,11 +1,13 @@
 """Sparse matrix-free Extracellular Space (ECM) Poisson & electrodiffusion solver.
 
 Supports 2D planar tissues, 2.5D curved manifolds (closed or open), and 3D volumetric
-tissues using exact Euclidean edge lengths and O(E * k) matrix-free Conjugate Gradient.
+tissues using exact Euclidean edge lengths and O(E * k) Jacobi-preconditioned Conjugate Gradient.
 """
 
 from __future__ import annotations
 
+from typing import Literal
+import jax
 import jax.numpy as jnp
 from jax.scipy.sparse.linalg import cg
 
@@ -13,18 +15,12 @@ from betse_next.config import SimulationConfig
 from betse_next.physics import MeshArrays, electroflux_ghk
 
 
-def solve_ecm_potential(
+def _build_ecm_operator(
     I_mem_total: jnp.ndarray,
     c_env: jnp.ndarray,
     mesh_arr: MeshArrays,
     cfg: SimulationConfig,
-) -> jnp.ndarray:
-    """Solve div(sigma_env * grad(Phi_env)) = -I_mem_total via matrix-free CG.
-
-    Boundary cells are grounded to Phi_env = 0. On closed 2.5D manifolds with no boundary
-    cells (e.g., an intact spherical organoid), node 0 is pinned as the zero-potential
-    gauge reference so the discrete Laplacian stays strictly SPD.
-    """
+):
     c = cfg.constants
     zs = jnp.asarray(cfg.ions.valences, dtype=jnp.float64)
     D_env = jnp.asarray(cfg.ecm.D_env, dtype=jnp.float64)
@@ -48,6 +44,13 @@ def solve_ecm_potential(
     interior = (~grounded).astype(jnp.float64)
     boundary = grounded.astype(jnp.float64)
 
+    # Exact diagonal of the SPD discrete Laplacian for O(E) Jacobi preconditioning
+    diag = jnp.zeros_like(I_mem_total)
+    diag = diag.at[src].add(w_edge)
+    diag = diag.at[dst].add(w_edge)
+    diag_eff = jnp.maximum(diag * interior + boundary, 1.0e-18)
+    inv_diag = 1.0 / diag_eff
+
     def matvec(phi: jnp.ndarray) -> jnp.ndarray:
         phi_int = phi * interior
         diff = w_edge * (phi_int[dst] - phi_int[src])
@@ -57,8 +60,70 @@ def solve_ecm_potential(
         return out * interior + phi * boundary
 
     rhs = (-I_mem_total * mesh_arr.cell_sa) * interior
-    phi_env, _ = cg(matvec, rhs, tol=1.0e-6, maxiter=80)
+    return matvec, rhs, interior, inv_diag
+
+
+def solve_ecm_potential(
+    I_mem_total: jnp.ndarray,
+    c_env: jnp.ndarray,
+    mesh_arr: MeshArrays,
+    cfg: SimulationConfig,
+    preconditioner: Literal["jacobi", "none"] = "jacobi",
+    tol: float = 1.0e-6,
+    maxiter: int = 80,
+) -> jnp.ndarray:
+    """Solve div(sigma_env * grad(Phi_env)) = -I_mem_total via matrix-free PCG.
+
+    Uses Jacobi diagonal preconditioning by default, reducing CG iterations on
+    heterogeneous or large meshes while preserving exact matrix-free O(E) memory.
+    """
+    matvec, rhs, interior, inv_diag = _build_ecm_operator(I_mem_total, c_env, mesh_arr, cfg)
+    M = (lambda r: inv_diag * r) if preconditioner == "jacobi" else None
+    phi_env, _ = cg(matvec, rhs, tol=tol, maxiter=maxiter, M=M)
     return phi_env * interior
+
+
+def solve_ecm_potential_with_stats(
+    I_mem_total: jnp.ndarray,
+    c_env: jnp.ndarray,
+    mesh_arr: MeshArrays,
+    cfg: SimulationConfig,
+    preconditioner: Literal["jacobi", "none"] = "jacobi",
+    tol: float = 1.0e-6,
+    maxiter: int = 200,
+) -> tuple[jnp.ndarray, int, float]:
+    """Run matrix-free PCG and return (phi_env, n_iters, rel_residual) for solver benchmarking."""
+    matvec, rhs, interior, inv_diag = _build_ecm_operator(I_mem_total, c_env, mesh_arr, cfg)
+    apply_M = (lambda r: inv_diag * r) if preconditioner == "jacobi" else (lambda r: r)
+
+    rhs_norm = jnp.maximum(jnp.linalg.norm(rhs), 1.0e-30)
+    x0 = jnp.zeros_like(rhs)
+    r0 = rhs - matvec(x0)
+    z0 = apply_M(r0)
+    p0 = z0
+    rz0 = jnp.dot(r0, z0)
+
+    def _cond(carry):
+        _, r, _, _, _, k = carry
+        return (k < maxiter) & (jnp.linalg.norm(r) > tol * rhs_norm)
+
+    def _body(carry):
+        x, r, z, p, rz, k = carry
+        Ap = matvec(p)
+        alpha = rz / jnp.maximum(jnp.dot(p, Ap), 1.0e-30)
+        x_n = x + alpha * p
+        r_n = r - alpha * Ap
+        z_n = apply_M(r_n)
+        rz_n = jnp.dot(r_n, z_n)
+        beta = rz_n / jnp.maximum(rz, 1.0e-30)
+        p_n = z_n + beta * p
+        return (x_n, r_n, z_n, p_n, rz_n, k + 1)
+
+    x_end, r_end, _, _, _, k_end = jax.lax.while_loop(
+        _cond, _body, (x0, r0, z0, p0, rz0, jnp.array(0, dtype=jnp.int32))
+    )
+    rel_res = float(jnp.linalg.norm(r_end) / rhs_norm)
+    return x_end * interior, int(k_end), rel_res
 
 
 def step_ecm_concentrations(

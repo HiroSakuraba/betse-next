@@ -23,3 +23,12 @@ pytest -v
 - **Out-of-Core Streaming Zarr v3 (`betse_next/storage.py`)**: `StreamingZarrWriter` and `run_streaming_simulation` flush fixed-size frame blocks directly to resizable Zarr v3 arrays with bounded RAM.
 - **Sobol / LHS QMC Sweeps & Neural Surrogate (`betse_next/surrogate.py`)**: `generate_qmc_samples`, `jax.vmap`-parallel `run_qmc_sweep`, and JAX-differentiable `BioelectricMLPSurrogate`.
 - **Zero-Dependency Live WebSocket Bridge (`betse_next/bridge.py`, `viewers/betse_next_live_bridge.html`)**: RFC 6455 `asyncio` server (`LiveSimulationBridge`) streaming real-time JAX `SimState` frames to the browser and accepting live `pause`, `resume`, `reset`, and `perturb` commands.
+
+
+## Ca2+ Waves, Chemical Synapses, XLA Adaptive Stepping, Jacobi PCG & GNN Surrogate
+
+- **$	ext{Ca}^{2+}$ Signaling & ER/$	ext{IP}_3	ext{R}$ Waves (`betse_next/calcium.py`)**: Differentiable Li–Rinzel ER CICR, VGCC/PMCA/SERCA dynamics, gap-junctional $	ext{IP}_3$/$	ext{Ca}^{2+}$ wave propagation, and BK/SK $	ext{K}_{	ext{Ca}}$ feedback (`run_calcium_wave_simulation`).
+- **Chemical Synapses on Neuro-Glial Syncytia (`betse_next/synapses.py`)**: Sparse directed AMPA, $	ext{Mg}^{2+}$-blocked NMDA, and GABA-A synapses with Tsodyks–Markram short-term plasticity (`build_cortical_synapses`, `run_neuroglial_synaptic_simulation`), leaving astrocytes/OPCs non-synaptic.
+- **Pure-JAX XLA & Differentiable Adaptive Stepping (`betse_next/adaptive.py`)**: `run_jax_adaptive_simulation` (`jax.lax.while_loop`) and `jax.checkpoint`-rematerialized `run_differentiable_adaptive_scan` for reverse-mode `jax.grad` through adaptive trajectories.
+- **Jacobi-Preconditioned ECM Poisson Solver (`betse_next/ecm.py`)**: Matrix-free $O(E)$ diagonal preconditioning (`solve_ecm_potential`, `solve_ecm_potential_with_stats`).
+- **Mesh-Agnostic GNN Surrogate (`betse_next/surrogate.py`)**: Pure-JAX 2-layer message-passing `BioelectricGNNSurrogate` with zero-shot generalization across unseen mesh sizes/topologies and exact `jax.grad`.
