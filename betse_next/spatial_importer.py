@@ -9,17 +9,19 @@ Dedicated loaders:
   or 331k human colon epithelium) -> calibrated presets + proportionally sampled HeterogeneousTissue.
 - `import_xenium_outs`: 10x Genomics Xenium `outs/` directory (`cells.csv.gz` +
   `cell_feature_matrix.h5`/`.zarr` + optional graphclust `clusters.csv`) with spatial ROI cropping.
-- `import_abc_merfish_slice`: Allen Brain Cell (ABC) Atlas MERFISH (`cell_metadata.csv` +
-  `reconstructed_coordinates.csv` + `C57BL6J-638850-log2.h5ad`/`.zarr`) with streaming z-plane
-  and anatomical region filtering so multi-GB files never exhaust RAM.
+- `import_abc_merfish_slice`: Allen Brain Cell (ABC) Atlas MERFISH (`cell_metadata.csv` or
+  parcellation-annotated CCF metadata + `reconstructed_coordinates.csv` +
+  `C57BL6J-638850-log2.h5ad`/`.zarr`) with streaming z-plane, anatomical region, and subclass
+  filtering so multi-GB files never exhaust RAM.
 """
 
 from __future__ import annotations
 
 import csv
 import gzip
+import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 import numpy as np
 import zarr
 
@@ -500,14 +502,132 @@ def _find_first(root: Path, patterns: tuple[str, ...]) -> Path | None:
     return None
 
 
+# Exact annotated filename first, then any other parcellation-annotation CSV, then the
+# unannotated cell_metadata.csv that ABC Atlas roots ship beside the CCF view. A broad
+# ``*cell_metadata*.csv`` search is last: sorted paths often hit the unannotated file first.
+_ABC_CELL_METADATA_PATTERNS: tuple[str, ...] = (
+    "cell_metadata_with_parcellation_annotation.csv",
+    "*parcellation*annotation*.csv",
+    "cell_metadata.csv",
+    "*cell_metadata*.csv",
+)
+
+# ABC taxonomy labels look like "016 CA1-ProS Glut": a numeric id, then the descriptive name.
+_ABC_LEADING_TAXON_ID = re.compile(r"^\d+\s+")
+
+
+def _find_abc_cell_metadata(root: Path) -> Path | None:
+    """Locate ABC cell metadata, preferring parcellation-annotated tables.
+
+    Allen downloads such as ``MERFISH-C57BL6J-638850`` contain an unannotated
+    ``cell_metadata.csv`` (no ``parcellation_structure`` or ``subclass``) next to the CCF
+    view ``cell_metadata_with_parcellation_annotation.csv``. Region and subclass filters
+    need the annotated file, so it wins when ``metadata_csv`` is omitted. Plain
+    ``cell_metadata.csv`` is the fallback when it is the only table present.
+    """
+    return _find_first(root, _ABC_CELL_METADATA_PATTERNS)
+
+
+def _as_string_queries(value: str | Sequence[str] | None, *, param: str) -> tuple[str, ...] | None:
+    """Normalize ``None``, a string, or a sequence of strings into stripped match queries.
+
+    ``None`` leaves the filter off. An empty string or empty sequence is a caller error so a
+    typo does not silently match every cell.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        raw_items: tuple[object, ...] = (value,)
+    elif isinstance(value, (bytes, bytearray)):
+        raise TypeError(f"{param} must be a string or a sequence of strings, not {type(value).__name__}.")
+    else:
+        try:
+            raw_items = tuple(value)
+        except TypeError as exc:
+            raise TypeError(
+                f"{param} must be a string or a sequence of strings, not {type(value).__name__}."
+            ) from exc
+    if not raw_items:
+        raise ValueError(f"{param} is empty; pass None to disable the filter.")
+    cleaned: list[str] = []
+    for item in raw_items:
+        if not isinstance(item, str):
+            raise TypeError(f"{param} entries must be strings, got {type(item).__name__}.")
+        text = item.strip()
+        if not text:
+            raise ValueError(f"{param} contains an empty string; pass None to disable the filter.")
+        cleaned.append(text)
+    return tuple(cleaned)
+
+
+def _cell_type_match_keys(label: str) -> tuple[str, ...]:
+    """Return the raw label and, when present, the name after a leading ABC numeric id."""
+    text = label.strip()
+    name = _ABC_LEADING_TAXON_ID.sub("", text, count=1).strip()
+    if name and name != text:
+        return (text, name)
+    return (text,)
+
+
+def _matches_cell_type(label: str, queries: tuple[str, ...], *, exact: bool) -> bool:
+    """Match a taxonomy label against one or more subclass queries.
+
+    Exact mode compares the full column value. Prefix mode (the default) keeps a cell when
+    the full label or its descriptive name starts with any query, so ``"016 CA1-ProS Glut"``
+    matches itself, ``"016"``, and ``"CA1-ProS"``.
+    """
+    if exact:
+        return label.strip() in queries
+    return any(key.startswith(query) for key in _cell_type_match_keys(label) for query in queries)
+
+
+def _metadata_display(root: Path, meta_p: Path) -> str:
+    try:
+        return str(meta_p.relative_to(root))
+    except ValueError:
+        return str(meta_p)
+
+
+def _abc_no_match_message(
+    *,
+    z_section: float | None,
+    parcellation_prefix: str | None,
+    parcellation_exact: bool,
+    subclasses: tuple[str, ...] | None,
+    subclass_exact: bool,
+    cell_type_col: str,
+    metadata: str,
+) -> str:
+    """Build the historical no-match error, extended with any active new filters."""
+    msg = (
+        "No ABC Atlas MERFISH cells matched "
+        f"z_section={z_section}, parcellation_prefix={parcellation_prefix}"
+    )
+    extra: list[str] = []
+    if parcellation_exact:
+        extra.append("parcellation_exact=True")
+    if subclasses is not None:
+        extra.append(f"subclasses={list(subclasses)}")
+        if subclass_exact:
+            extra.append("subclass_exact=True")
+        if cell_type_col != "subclass":
+            extra.append(f"cell_type_col={cell_type_col!r}")
+    if extra:
+        msg += ", " + ", ".join(extra)
+    return msg + f" (metadata file: {metadata})"
+
+
 def import_abc_merfish_slice(
     abc_dir: str | Path,
     *,
     z_section: float | None = None,
     z_tolerance_mm: float = 0.05,
     parcellation_prefix: str | None = None,
+    parcellation_exact: bool = False,
     region_col: str = "parcellation_structure",
     cell_type_col: str = "subclass",
+    subclasses: str | Sequence[str] | None = None,
+    subclass_exact: bool = False,
     max_cells: int = 1500,
     cell_height: float = 10.0e-6,
     metadata_csv: str | Path | None = None,
@@ -516,12 +636,69 @@ def import_abc_merfish_slice(
 ) -> HeterogeneousTissue:
     """Import a 2D coronal/anatomical slice from the Allen Brain Cell (ABC) Atlas MERFISH release.
 
-    Streams `cell_metadata.csv` and `reconstructed_coordinates.csv` without loading all 4M
-    cells, filters by `z_section` (mm in CCFv3) and optional `parcellation_prefix` (e.g. `"MOp"`
-    or `"VISp"`), and row-slices only the selected cells from `C57BL6J-638850-log2.h5ad` (or `.zarr`).
+    Streams cell metadata and ``reconstructed_coordinates.csv`` without loading all ~4M cells,
+    filters by ``z_section`` (mm in CCFv3), an optional anatomical region, and an optional
+    subclass, then row-slices only the selected cells from ``C57BL6J-638850-log2.h5ad`` (or
+    ``.zarr``). ``max_cells`` spatially subsamples after those filters.
+
+    When ``metadata_csv`` is omitted, discovery prefers parcellation-annotated metadata
+    (``cell_metadata_with_parcellation_annotation.csv``, then any
+    ``*parcellation*annotation*.csv``) over plain ``cell_metadata.csv``. The plain file is
+    still used when it is the only metadata table. Pass ``metadata_csv`` to force a path.
+    A typical ABC root has both ``metadata/MERFISH-C57BL6J-638850/.../cell_metadata.csv``
+    (no ``parcellation_structure`` or ``subclass``) and
+    ``metadata/MERFISH-C57BL6J-638850-CCF/.../cell_metadata_with_parcellation_annotation.csv``.
+
+    ``parcellation_prefix`` matches ``region_col`` by prefix, so ``"MOp"`` matches ``"MOp"``
+    and ``"MOp2/3"``, and ``"VISp"`` also matches ``"VISpor"``, ``"VISpm"``, and ``"VISpl"``.
+    Set ``parcellation_exact=True`` to require equality instead (``"VISp"`` selects only
+    ``VISp``). ``parcellation_exact=True`` requires a non-empty ``parcellation_prefix``.
+
+    ``subclasses`` filters ``cell_type_col`` (default ``"subclass"``). Pass a string or a
+    sequence of strings; ``None`` disables the filter. Queries are OR-ed and then AND-ed
+    with the region and z filters. With ``subclass_exact=False`` (default), a query matches
+    when the label starts with it, or when the descriptive name after a leading ABC numeric
+    id does: ``"016 CA1-ProS Glut"`` matches ``"016 CA1-ProS Glut"``, ``"016"``, and
+    ``"CA1-ProS"``. Matching is case-sensitive and is not a mid-string search, so ``"ProS"``
+    or ``"Glut"`` does not match that label. With ``subclass_exact=True``, the column value
+    must equal a query. A ``ValueError`` is raised when no cell matches.
+
+    Examples::
+
+        import_abc_merfish_slice(root, parcellation_prefix="MOp")
+        import_abc_merfish_slice(root, parcellation_prefix="VISp", parcellation_exact=True)
+        import_abc_merfish_slice(
+            root,
+            parcellation_prefix="CA1",
+            parcellation_exact=True,
+            subclasses="016 CA1-ProS Glut",
+        )
+        import_abc_merfish_slice(
+            root,
+            parcellation_prefix="MOp",
+            subclasses=["006 L4/5 IT CTX Glut", "007 L6 IT CTX Glut"],
+        )
+        import_abc_merfish_slice(root, parcellation_prefix="CA1", subclasses="CA1-ProS")
     """
+    if parcellation_prefix is not None and not isinstance(parcellation_prefix, str):
+        raise TypeError(
+            "parcellation_prefix must be a string or None, "
+            f"got {type(parcellation_prefix).__name__}."
+        )
+    region_query = parcellation_prefix.strip() if parcellation_prefix else ""
+    if parcellation_exact and not region_query:
+        raise ValueError(
+            "parcellation_exact=True requires a non-empty parcellation_prefix "
+            "(for example parcellation_prefix='VISp', parcellation_exact=True)."
+        )
+    subclass_queries = _as_string_queries(subclasses, param="subclasses")
+    if subclass_exact and subclass_queries is None:
+        raise ValueError(
+            "subclass_exact=True requires subclasses to be a non-empty string or sequence of strings."
+        )
+
     root = Path(abc_dir)
-    meta_p = Path(metadata_csv) if metadata_csv else _find_first(root, ("cell_metadata.csv", "*cell_metadata*.csv"))
+    meta_p = Path(metadata_csv) if metadata_csv else _find_abc_cell_metadata(root)
     coord_p = Path(coords_csv) if coords_csv else _find_first(root, ("reconstructed_coordinates.csv", "*reconstructed_coordinates*.csv"))
     expr_p = Path(expr_path) if expr_path else _find_first(root, ("*log2.h5ad", "*.h5ad", "*.zarr"))
 
@@ -544,17 +721,43 @@ def import_abc_merfish_slice(
                 z = float(row.get("z_reconstructed", row.get("z", 0.0)))
                 coord_map[lbl] = (x, y, z)
 
-    # First pass over cell_metadata.csv to pick target z_section if not provided
+    # First pass over cell metadata to pick a target z_section if one was not provided.
+    # Region and subclass filters run here, before the median-z cut and max_cells subsample.
+    meta_display = _metadata_display(root, meta_p)
     candidates: list[tuple[str, float, float, float, str]] = []
     with meta_p.open("r", encoding="utf-8", newline="") as mfh:
         reader = csv.DictReader(mfh)
+        fieldnames = list(reader.fieldnames or [])
+        if region_query and region_col not in fieldnames:
+            available = ", ".join(str(name) for name in fieldnames) or "(none)"
+            raise ValueError(
+                f"ABC Atlas metadata {meta_display} has no {region_col!r} column required by "
+                f"parcellation_prefix={parcellation_prefix!r}. Available columns: {available}. "
+                "Auto-discovery prefers cell_metadata_with_parcellation_annotation.csv; "
+                "pass metadata_csv= to select a file explicitly."
+            )
+        if subclass_queries is not None and cell_type_col not in fieldnames:
+            available = ", ".join(str(name) for name in fieldnames) or "(none)"
+            raise ValueError(
+                f"ABC Atlas metadata {meta_display} has no {cell_type_col!r} column required by "
+                f"subclasses={list(subclass_queries)}. Available columns: {available}. "
+                "Auto-discovery prefers cell_metadata_with_parcellation_annotation.csv; "
+                "pass metadata_csv= to select a file explicitly."
+            )
         for row in reader:
             lbl = str(row.get("cell_label", "")).strip()
             if not lbl:
                 continue
-            if parcellation_prefix:
+            if region_query:
                 reg = str(row.get(region_col, "")).strip()
-                if not reg.startswith(parcellation_prefix):
+                if parcellation_exact:
+                    if reg != region_query:
+                        continue
+                elif not reg.startswith(region_query):
+                    continue
+            if subclass_queries is not None:
+                observed = str(row.get(cell_type_col, "")).strip()
+                if not _matches_cell_type(observed, subclass_queries, exact=subclass_exact):
                     continue
             if lbl in coord_map:
                 x, y, z = coord_map[lbl]
@@ -567,15 +770,24 @@ def import_abc_merfish_slice(
                 continue
             candidates.append((lbl, x, y, z, ct))
 
+    no_match = _abc_no_match_message(
+        z_section=z_section,
+        parcellation_prefix=parcellation_prefix,
+        parcellation_exact=parcellation_exact,
+        subclasses=subclass_queries,
+        subclass_exact=subclass_exact,
+        cell_type_col=cell_type_col,
+        metadata=meta_display,
+    )
     if not candidates:
-        raise ValueError(
-            f"No ABC Atlas MERFISH cells matched z_section={z_section}, parcellation_prefix={parcellation_prefix}"
-        )
+        raise ValueError(no_match)
 
     if z_section is None:
         z_vals = np.array([c[3] for c in candidates], dtype=np.float64)
         z_med = float(np.median(z_vals))
         candidates = [c for c in candidates if abs(c[3] - z_med) <= z_tolerance_mm]
+        if not candidates:
+            raise ValueError(no_match)
 
     if len(candidates) > max_cells:
         pts = np.array([[c[1], c[2]] for c in candidates], dtype=np.float64)
