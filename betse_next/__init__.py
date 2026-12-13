@@ -140,8 +140,11 @@ from betse_next.solver import (
 )
 from betse_next.spatial_importer import (
     build_spatial_tissue_from_arrays,
+    import_abc_merfish_slice,
     import_anndata_spatial,
+    import_cellxgene_h5ad,
     import_spatial_csv,
+    import_xenium_outs,
 )
 from betse_next.storage import (
     StreamingZarrWriter,
@@ -245,7 +248,10 @@ __all__ = [
     "harris_gj_step",
     "import_anndata_spatial",
     "import_betse_yaml",
+    "import_abc_merfish_slice",
+    "import_cellxgene_h5ad",
     "import_spatial_csv",
+    "import_xenium_outs",
     "import_trimmed_means_csv",
     "init_calcium_state",
     "init_channel_state",
